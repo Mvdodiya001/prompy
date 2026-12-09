@@ -1,0 +1,85 @@
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: #f7f5efed;
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+}
+.nav-inner {
+  max-width: 1440px;
+  min-height: 78px;
+  margin: auto;
+  padding: 0 clamp(22px, 5.5vw, 86px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 26px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--navy);
+  font: 700 20px/1 var(--serif);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.brand i {
+  font-style: normal;
+  color: var(--cobalt);
+}
+.brand-seal {
+  height: 33px;
+  width: 33px;
+  border: 1.5px solid var(--cobalt);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23px;
+  font-weight: 600;
+  position: relative;
+  letter-spacing: -0.12em;
+}
+.brand-seal span {
+  font: 11px var(--serif);
+  position: absolute;
+  right: -4px;
+  top: -3px;
+  background: var(--ivory);
+  color: var(--cobalt);
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2.3vw, 32px);
+}
+.nav-links a,
+.login-link {
+  font-size: 12px;
+  font-weight: 700;
+  color: #32415c;
+  white-space: nowrap;
+}
+.nav-links a:hover,
+.login-link:hover {
+  color: var(--cobalt);
+}
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.nav-count {
+  background: var(--cobalt);
+  color: #fff;
+  border-radius: 10px;
+  font-size: 9px;
+  padding: 2px 5px;
+  margin-left: 3px;
+}
+.menu-trigger,
+.mobile-only {
+  display: none !important;
+}

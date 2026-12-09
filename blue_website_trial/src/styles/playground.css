@@ -1,0 +1,81 @@
+.playground-layout {
+  display: grid;
+  grid-template-columns: 44% 56%;
+  background: var(--white);
+  border: 1px solid #ced5df;
+}
+.play-editor {
+  padding: 35px;
+  border-right: 1px solid #ced5df;
+}
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--navy);
+  font-size: 11px;
+}
+.field-label input,
+.field-label textarea,
+.field-label select {
+  width: 100%;
+  border: 1px solid #cdd1d3;
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  padding: 12px;
+  outline: 0;
+  font-size: 12px;
+  font-weight: 400;
+}
+.field-label textarea {
+  resize: vertical;
+}
+.field-label input:focus,
+.field-label textarea:focus,
+.field-label select:focus {
+  border-color: var(--cobalt);
+}
+.editor-section {
+  border-top: 1px solid var(--border);
+  margin-top: 25px;
+  padding-top: 25px;
+  display: grid;
+  gap: 17px;
+}
+.editor-section h3 {
+  font-size: 30px;
+  margin: 0;
+}
+.editor-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 25px;
+}
+.play-output {
+  padding: 35px;
+  min-width: 0;
+}
+.play-output pre {
+  background: #f1f2ee;
+  padding: 22px;
+  min-height: 250px;
+  margin: 21px 0;
+  color: #34415b;
+}
+.demo-response {
+  border-top: 1px solid var(--border);
+  padding-top: 23px;
+  animation: pageIn 0.4s ease;
+}
+.demo-response span {
+  font: 500 9px var(--mono);
+  color: var(--cobalt);
+}
+.demo-response h3 {
+  margin: 13px 0 9px;
+}
+.demo-response small {
+  color: #747d8b;
+}

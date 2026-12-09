@@ -1,0 +1,22 @@
+export type Kind = "Prompt" | "Skill" | "Workflow";
+export type Resource = {
+  slug: string;
+  title: string;
+  kind: Kind;
+  category: string;
+  creator: string;
+  creatorSlug: string;
+  description: string;
+  platforms: string[];
+  difficulty: "Beginner" | "Intermediate" | "Advanced";
+  price: number;
+  rating: number;
+  uses: number;
+  image: number;
+  added: number;
+  tags: string[];
+  content: string;
+  variables: string[];
+  exampleInput: string;
+  exampleOutput: string;
+};

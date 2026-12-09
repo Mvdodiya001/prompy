@@ -1,0 +1,42 @@
+export const collections = [
+  {
+    slug: "developers-library",
+    title: "The Developer's Library",
+    description: "A considered shelf of tools for building better software.",
+    image: 0,
+    count: 8,
+    category: "Coding",
+  },
+  {
+    slug: "researchers-handbook",
+    title: "The Researcher's Handbook",
+    description: "From first question to a defensible conclusion.",
+    image: 1,
+    count: 7,
+    category: "Research",
+  },
+  {
+    slug: "creative-intelligence",
+    title: "Creative Intelligence",
+    description: "A studio of ideas for visual and verbal exploration.",
+    image: 2,
+    count: 6,
+    category: "Design",
+  },
+  {
+    slug: "automation-archive",
+    title: "The Automation Archive",
+    description: "Practical systems that return your time.",
+    image: 4,
+    count: 5,
+    category: "Automation",
+  },
+  {
+    slug: "agent-toolkit",
+    title: "The AI Agent Toolkit",
+    description: "Foundations for capable, careful AI agents.",
+    image: 3,
+    count: 9,
+    category: "Productivity",
+  },
+];

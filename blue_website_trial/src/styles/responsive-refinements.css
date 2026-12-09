@@ -1,0 +1,104 @@
+@media (max-width: 850px) {
+  .trending-row {
+    grid-template-columns: 34px 72px minmax(0, 1fr) 62px 32px;
+    gap: 10px;
+  }
+  .trend-art {
+    width: 72px;
+    height: 64px;
+  }
+  .trend-data,
+  .trend-arrow {
+    display: none;
+  }
+  .playground-page > .page-intro,
+  .submit-page > .page-intro,
+  .dashboard-page > .page-intro {
+    padding-right: 260px;
+  }
+  .playground-page > .page-intro::after,
+  .submit-page > .page-intro::after,
+  .dashboard-page > .page-intro::after {
+    width: 230px;
+    height: 180px;
+  }
+  .profile-hero .avatar.large {
+    width: 110px;
+    height: 110px;
+  }
+}
+@media (max-width: 650px) {
+  .featured-grid .resource-card:nth-child(2) .resource-art,
+  .featured-grid .resource-card:nth-child(5) .resource-art,
+  .featured-grid .resource-card:nth-child(3) .resource-art,
+  .featured-grid .resource-card:nth-child(6) .resource-art {
+    height: 200px;
+  }
+  .trending-row {
+    grid-template-columns: 24px 66px minmax(0, 1fr) 42px;
+    gap: 8px;
+  }
+  .trend-art {
+    width: 66px;
+    height: 60px;
+  }
+  .trend-name h3 {
+    font-size: 22px;
+  }
+  .trend-name small {
+    font-size: 9px;
+  }
+  .trending-row > strong {
+    font-size: 11px;
+  }
+  .trending-row > .icon-button {
+    display: none;
+  }
+  .playground-page > .page-intro,
+  .submit-page > .page-intro,
+  .dashboard-page > .page-intro {
+    padding-right: 0;
+    min-height: 0;
+    padding-bottom: 175px;
+  }
+  .playground-page > .page-intro::after,
+  .submit-page > .page-intro::after,
+  .dashboard-page > .page-intro::after {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: auto;
+    width: 210px;
+    height: 150px;
+  }
+  .profile-hero .avatar.large {
+    width: 70px;
+    height: 70px;
+    box-shadow: 0 0 0 5px #ebeff3;
+  }
+  .profile-hero {
+    gap: 17px;
+  }
+  .collection-card:nth-child(1),
+  .collection-card:nth-child(5) {
+    grid-column: span 1;
+    grid-template-columns: 38% 62%;
+    min-height: 195px;
+  }
+  .collection-card:nth-child(1) h2,
+  .collection-card:nth-child(5) h2 {
+    font-size: 28px;
+  }
+  .collection-card:nth-child(5) .engraving {
+    order: 0;
+  }
+  .collection-card:nth-child(5) > div:last-child {
+    padding: 15px;
+  }
+  .upload-zone {
+    flex-wrap: wrap;
+  }
+  .search-suggestions a b {
+    font-size: 17px;
+  }
+}
