@@ -400,7 +400,7 @@ export default function TerrainContour() {
         </div>
 
         {/* 2. Main Area: Asymmetric Editorial Composition */}
-        <main className="grid grid-cols-1 md:grid-cols-12 items-center md:items-end w-full my-auto md:my-0 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-12 items-center md:items-end w-full my-auto md:my-0 gap-6">
           {/* Left Column: Editorial Typography & Controls */}
           <div
             id="morphology"
@@ -486,7 +486,7 @@ export default function TerrainContour() {
               </div>
             </div>
           </div>
-        </main>
+        </div>
 
         <footer className="flex items-center justify-between w-full pt-3.5 border-t topo-hairline font-mono-tech text-[10px] sm:text-[11px] tracking-[0.18em] uppercase text-[#191E12]/65">
           <div className="flex items-center gap-2">
