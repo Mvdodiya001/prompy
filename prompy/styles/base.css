@@ -1,0 +1,222 @@
+:root {
+  --paper: #f3f1ec;
+  --light: #fbfaf6;
+  --ink: #191e12;
+  --muted: #596052;
+  --line: #d7d8ce;
+  --olive: #35412c;
+  --blue: #2449a5;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "DM Sans", Arial, sans-serif;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+::selection {
+  background: #cdd8b8;
+  color: var(--ink);
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.font-serif-editorial {
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+.font-mono-tech,
+.eyebrow,
+.demo-label {
+  font-family: "JetBrains Mono", monospace;
+}
+.topo-hairline {
+  border-color: #191e1224;
+}
+@keyframes slow-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.animate-reticle {
+  animation: slow-spin 24s linear infinite;
+}
+.site-shell {
+  width: min(100% - 64px, 1320px);
+  margin-inline: auto;
+}
+.standard-page {
+  min-height: 65vh;
+  padding-top: 62px;
+  padding-bottom: 110px;
+}
+.eyebrow {
+  color: var(--olive);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+.page-heading {
+  padding: 72px 0 45px;
+  border-bottom: 1px solid var(--line);
+}
+.page-heading.compact {
+  padding: 0 0 48px;
+  margin-bottom: 42px;
+}
+.page-heading h1,
+.detail-heading h1,
+.creator-profile h1,
+.auth-card h1,
+.checkout-grid h1 {
+  margin: 13px 0 12px;
+  max-width: 960px;
+  font-size: clamp(46px, 6vw, 88px);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.058em;
+}
+.page-heading h1 em,
+.detail-heading h1 em,
+.creator-profile h1 em,
+.auth-card h1 em,
+.checkout-grid h1 em,
+.section-heading h2 em {
+  color: var(--blue);
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 500;
+}
+.page-heading p,
+.detail-heading p {
+  max-width: 640px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.7;
+}
+.section {
+  padding: 108px 0 110px;
+}
+.section-tint {
+  background: #e9e9df;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 24px;
+  margin-bottom: 34px;
+}
+.section-heading h2 {
+  margin: 12px 0 8px;
+  font-size: clamp(34px, 4.2vw, 57px);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+.section-heading p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid currentColor;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.text-link:hover {
+  color: var(--blue);
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: fit-content;
+  min-height: 44px;
+  padding: 11px 20px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  line-height: 1.2;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.2s;
+}
+.button:hover {
+  transform: translateY(-1px);
+}
+.button-dark {
+  color: var(--light);
+  background: var(--ink);
+}
+.button-dark:hover {
+  background: var(--olive);
+}
+.button-outline {
+  color: var(--ink);
+  border-color: #bdc1b4;
+  background: transparent;
+}
+.button-outline:hover {
+  background: #e7e8de;
+}
+.button-light {
+  color: var(--ink);
+  background: var(--light);
+}
+.button-light:hover {
+  background: white;
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 32px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.back-link:hover {
+  color: var(--blue);
+}
+.demo-label {
+  display: inline-flex;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff9;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
