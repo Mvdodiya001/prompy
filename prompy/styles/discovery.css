@@ -361,3 +361,17 @@
   font-size: clamp(45px, 6vw, 80px);
   font-weight: 500;
 }
+/* Visible until the interactive canvas draws its first frame. */
+.contour-canvas-layer {
+  background-image: url("/images/terrain-fallback.svg");
+  background-repeat: no-repeat;
+  background-position: 85% 50%;
+  background-size: 800px auto;
+}
+
+@media (max-width: 760px) {
+  .contour-canvas-layer {
+    background-position: center 12%;
+    background-size: 600px auto;
+  }
+}

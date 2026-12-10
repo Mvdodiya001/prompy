@@ -382,7 +382,7 @@ export default function TerrainContour() {
       )}
     >
       {/* Primary Canvas: Topographic Contour Surface */}
-      <div className="absolute inset-0 z-0">
+      <div className="contour-canvas-layer absolute inset-0 z-0">
         <canvas
           ref={canvasRef}
           className="block w-full h-full"
