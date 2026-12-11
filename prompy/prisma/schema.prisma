@@ -1,0 +1,740 @@
+// Prompy database schema (issue #2).
+//
+// Conventions
+// - Prisma models and fields are camelCase; tables and columns are snake_case (@@map / @map).
+// - Better Auth owns User, Session, Account and Verification. Their model names and
+//   field names match what Better Auth's Prisma adapter expects (core tables plus the
+//   admin plugin's role/ban/impersonation columns). Better Auth generates text IDs.
+// - Prompy tables use UUID v7 keys.
+// - Rules Prisma cannot express (CHECK constraints, triggers, the generated tsvector
+//   column and the HNSW vector index) live in the migration SQL. See prisma/README.md.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../lib/generated/prisma"
+  previewFeatures = ["postgresqlExtensions", "partialIndexes"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [citext, vector]
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum PromptType {
+  prompt
+  skill
+  workflow
+
+  @@map("prompt_type")
+}
+
+enum Visibility {
+  private
+  public
+
+  @@map("visibility")
+}
+
+enum PublicationStatus {
+  draft
+  submitted
+  changes_requested
+  rejected
+  published
+  archived
+
+  @@map("publication_status")
+}
+
+enum Access {
+  free
+  paid
+
+  @@map("access")
+}
+
+enum RevisionState {
+  editing
+  submitted
+  changes_requested
+  approved
+  rejected
+  superseded
+
+  @@map("revision_state")
+}
+
+enum TagKind {
+  topic
+  task
+  output_type
+  ai_tool
+
+  @@map("tag_kind")
+}
+
+enum OrderStatus {
+  created
+  attempted
+  paid
+  failed
+  cancelled
+  expired
+
+  @@map("order_status")
+}
+
+enum PaymentStatus {
+  authorized
+  captured
+  failed
+  refunded
+  partially_refunded
+
+  @@map("payment_status")
+}
+
+enum RefundStatus {
+  pending
+  processed
+  failed
+
+  @@map("refund_status")
+}
+
+enum EntitlementStatus {
+  active
+  revoked
+
+  @@map("entitlement_status")
+}
+
+enum WebhookEventStatus {
+  received
+  processed
+  ignored
+  failed
+
+  @@map("webhook_event_status")
+}
+
+enum ReviewDecisionKind {
+  approve
+  request_changes
+  reject
+
+  @@map("review_decision_kind")
+}
+
+enum TestOutcome {
+  pass
+  fail
+
+  @@map("test_outcome")
+}
+
+enum ReportReason {
+  broken
+  misleading
+  copied
+  unsafe
+  spam
+  other
+
+  @@map("report_reason")
+}
+
+enum ReportStatus {
+  open
+  actioned
+  dismissed
+
+  @@map("report_status")
+}
+
+enum JobStatus {
+  pending
+  running
+  done
+  failed
+
+  @@map("job_status")
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth (core + admin plugin). Keep names and fields compatible with
+// better-auth's Prisma adapter; add Prompy data in Profile, not here.
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // admin plugin
+  role          String?   @default("user")
+  banned        Boolean?  @default(false)
+  banReason     String?   @map("ban_reason")
+  banExpires    DateTime? @map("ban_expires") @db.Timestamptz(3)
+
+  sessions Session[]
+  accounts Account[]
+  profile  Profile?
+
+  ownedPrompts      Prompt[]         @relation("PromptOwner")
+  authoredRevisions PromptRevision[] @relation("RevisionAuthor")
+  stars             Star[]
+  collections       Collection[]
+  orders            PurchaseOrder[]
+  entitlements      Entitlement[]
+  reviewDecisions   ReviewDecision[]
+  revisionTests     RevisionTest[]
+  reportsFiled      Report[]         @relation("ReportReporter")
+  reportsHandled    Report[]         @relation("ReportHandler")
+  auditEntries      AuditLog[]
+
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+  token          String   @unique
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  userId         String   @map("user_id")
+  // admin plugin
+  impersonatedBy String?  @map("impersonated_by")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+/// Public creator profile. Only these fields appear on creator pages.
+model Profile {
+  userId      String   @id @map("user_id")
+  handle      String   @unique @db.Citext
+  displayName String   @map("display_name")
+  bio         String?
+  avatarKey   String?  @map("avatar_key")
+  /// Marks the Prompy team creator. Only staff may set it.
+  isOfficial  Boolean  @default(false) @map("is_official")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profile")
+}
+
+// ---------------------------------------------------------------------------
+// Taxonomy
+// ---------------------------------------------------------------------------
+
+model Hub {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  slug        String   @unique
+  name        String
+  description String   @default("")
+  imageKey    String?  @map("image_key")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  revisions       PromptRevision[]
+  searchDocuments SearchDocument[]
+
+  @@map("hub")
+}
+
+model Tag {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  slug      String   @unique
+  name      String
+  kind      TagKind  @default(topic)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  revisions RevisionTag[]
+
+  @@index([kind])
+  @@map("tag")
+}
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+/// The stable listing: URL, owner, lifecycle and price. Content lives in revisions.
+model Prompt {
+  id                  String            @id @default(uuid(7)) @db.Uuid
+  slug                String            @unique
+  /// Null only after the owner's account is deleted (prompt is archived first).
+  ownerId             String?           @map("owner_id")
+  type                PromptType        @default(prompt)
+  visibility          Visibility        @default(private)
+  status              PublicationStatus @default(draft)
+  access              Access            @default(free)
+  /// Minor units (paise). Null when free, > 0 when paid.
+  priceMinor          Int?              @map("price_minor")
+  currency            String?           @db.Char(3)
+  publishedRevisionId String?           @unique @map("published_revision_id") @db.Uuid
+  starCount           Int               @default(0) @map("star_count")
+  /// Synthetic staging/demo data. Never counted in production.
+  isSeed              Boolean           @default(false) @map("is_seed")
+  publishedAt         DateTime?         @map("published_at") @db.Timestamptz(3)
+  archivedAt          DateTime?         @map("archived_at") @db.Timestamptz(3)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner             User?            @relation("PromptOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  publishedRevision PromptRevision?  @relation("PublishedRevision", fields: [publishedRevisionId], references: [id], onDelete: NoAction)
+  revisions         PromptRevision[] @relation("PromptRevisions")
+  stars             Star[]
+  collectionItems   CollectionItem[]
+  orders            PurchaseOrder[]
+  entitlements      Entitlement[]
+  reports           Report[]
+  searchDocument    SearchDocument?
+
+  @@index([publishedAt(sort: Desc), id], map: "prompt_public_newest_idx", where: raw("visibility = 'public' AND status = 'published'"))
+  @@index([starCount(sort: Desc), id], map: "prompt_public_stars_idx", where: raw("visibility = 'public' AND status = 'published'"))
+  @@index([ownerId, updatedAt(sort: Desc)])
+  @@map("prompt")
+}
+
+/// Immutable snapshot of everything a reviewer approves, once it leaves `editing`.
+model PromptRevision {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  promptId          String        @map("prompt_id") @db.Uuid
+  version           Int
+  authorId          String?       @map("author_id")
+  state             RevisionState @default(editing)
+  title             String
+  summary           String        @default("")
+  hubId             String?       @map("hub_id") @db.Uuid
+  /// BCP 47 language code.
+  language          String        @default("en")
+  intendedUse       String        @default("") @map("intended_use")
+  requirements      String        @default("")
+  usageInstructions String        @default("") @map("usage_instructions")
+  limitations       String        @default("")
+  attribution       String?
+  /// Public teaser for paid prompts. Never the full text.
+  lockedPreview     String?       @map("locked_preview")
+  /// [{ key, label, hint, example }]
+  placeholders      Json          @default("[]")
+  /// SHA-256 of the normalised body, for duplicate detection.
+  contentHash       String?       @map("content_hash")
+  submittedAt       DateTime?     @map("submitted_at") @db.Timestamptz(3)
+  approvedAt        DateTime?     @map("approved_at") @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  prompt          Prompt              @relation("PromptRevisions", fields: [promptId], references: [id], onDelete: Cascade)
+  author          User?               @relation("RevisionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  hub             Hub?                @relation(fields: [hubId], references: [id], onDelete: Restrict)
+  publishedFor    Prompt?             @relation("PublishedRevision")
+  body            PromptRevisionBody?
+  examples        Example[]
+  tags            RevisionTag[]
+  reviewDecisions ReviewDecision[]
+  tests           RevisionTest[]
+  orders          PurchaseOrder[]
+  entitlements    Entitlement[]
+  reports         Report[]
+  searchDocuments SearchDocument[]
+
+  @@unique([promptId, version])
+  @@index([promptId, version(sort: Desc)])
+  @@index([submittedAt], map: "prompt_revision_review_queue_idx", where: raw("state = 'submitted'"))
+  @@index([contentHash])
+  @@index([hubId])
+  @@map("prompt_revision")
+}
+
+/// The full prompt text, kept apart so public queries can never select it by accident.
+/// Read it only through the server function that checks owner or entitlement.
+model PromptRevisionBody {
+  revisionId String   @id @map("revision_id") @db.Uuid
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  revision PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@map("prompt_revision_body")
+}
+
+/// A saved example run, tied to the exact revision it demonstrates. Always public.
+model Example {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  revisionId       String    @map("revision_id") @db.Uuid
+  position         Int       @default(0)
+  sampleInputLabel String?   @map("sample_input_label")
+  sampleInput      String?   @map("sample_input")
+  sampleAssetKey   String?   @map("sample_asset_key")
+  output           String
+  modelName        String?   @map("model_name")
+  generatedOn      DateTime? @map("generated_on") @db.Date
+  /// Confirms the example uses synthetic or authorised material only.
+  isSynthetic      Boolean   @default(true) @map("is_synthetic")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  revision PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@index([revisionId, position])
+  @@map("example")
+}
+
+model RevisionTag {
+  revisionId String @map("revision_id") @db.Uuid
+  tagId      String @map("tag_id") @db.Uuid
+
+  revision PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  tag      Tag            @relation(fields: [tagId], references: [id], onDelete: Restrict)
+
+  @@id([revisionId, tagId])
+  @@index([tagId, revisionId])
+  @@map("revision_tag")
+}
+
+// ---------------------------------------------------------------------------
+// Library
+// ---------------------------------------------------------------------------
+
+/// One star per user per prompt. Does not unlock paid prompts.
+model Star {
+  userId    String   @map("user_id")
+  promptId  String   @map("prompt_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prompt Prompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@id([userId, promptId])
+  @@index([promptId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("star")
+}
+
+/// Staff-curated public sets (is_official) and a user's private folders.
+model Collection {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  slug        String?    @unique
+  ownerId     String     @map("owner_id")
+  title       String
+  description String     @default("")
+  visibility  Visibility @default(private)
+  isOfficial  Boolean    @default(false) @map("is_official")
+  sortOrder   Int        @default(0) @map("sort_order")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  items CollectionItem[]
+
+  @@index([ownerId])
+  @@map("collection")
+}
+
+model CollectionItem {
+  collectionId String   @map("collection_id") @db.Uuid
+  promptId     String   @map("prompt_id") @db.Uuid
+  position     Int      @default(0)
+  addedAt      DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  prompt     Prompt     @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, promptId])
+  @@index([promptId])
+  @@map("collection_item")
+}
+
+// ---------------------------------------------------------------------------
+// Commerce
+// ---------------------------------------------------------------------------
+
+/// Created on the server before checkout opens; price and revision frozen from the database.
+model PurchaseOrder {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  /// Null only if the buyer's account is deleted; the order is kept for accounting.
+  buyerId         String?     @map("buyer_id")
+  promptId        String      @map("prompt_id") @db.Uuid
+  revisionId      String      @map("revision_id") @db.Uuid
+  amountMinor     Int         @map("amount_minor")
+  currency        String      @db.Char(3)
+  status          OrderStatus @default(created)
+  provider        String      @default("razorpay")
+  providerOrderId String?     @unique @map("provider_order_id")
+  paidAt          DateTime?   @map("paid_at") @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  buyer       User?          @relation(fields: [buyerId], references: [id], onDelete: SetNull)
+  prompt      Prompt         @relation(fields: [promptId], references: [id], onDelete: Restrict)
+  revision    PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  payments    Payment[]
+  entitlement Entitlement?
+
+  @@unique([buyerId, promptId], map: "purchase_order_one_open_idx", where: raw("(status = ANY (ARRAY['created'::order_status, 'attempted'::order_status]))"))
+  @@index([buyerId, createdAt(sort: Desc)])
+  @@index([promptId])
+  @@map("purchase_order")
+}
+
+model Payment {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  orderId           String        @map("order_id") @db.Uuid
+  providerPaymentId String        @unique @map("provider_payment_id")
+  status            PaymentStatus
+  amountMinor       Int           @map("amount_minor")
+  currency          String        @db.Char(3)
+  method            String?
+  errorCode         String?       @map("error_code")
+  capturedAt        DateTime?     @map("captured_at") @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order   PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds Refund[]
+
+  @@index([orderId])
+  @@map("payment")
+}
+
+model Refund {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  paymentId        String       @map("payment_id") @db.Uuid
+  providerRefundId String       @unique @map("provider_refund_id")
+  amountMinor      Int          @map("amount_minor")
+  status           RefundStatus @default(pending)
+  reason           String?
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@map("refund")
+}
+
+/// The right to read a paid prompt's full text, including later published updates.
+/// revision_id records the revision bought. Revoked, never deleted.
+model Entitlement {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  buyerId      String            @map("buyer_id")
+  promptId     String            @map("prompt_id") @db.Uuid
+  revisionId   String            @map("revision_id") @db.Uuid
+  orderId      String            @unique @map("order_id") @db.Uuid
+  status       EntitlementStatus @default(active)
+  grantedAt    DateTime          @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt    DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  revokeReason String?           @map("revoke_reason")
+
+  buyer    User           @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  prompt   Prompt         @relation(fields: [promptId], references: [id], onDelete: Restrict)
+  revision PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  order    PurchaseOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([buyerId, promptId], map: "entitlement_one_active_idx", where: raw("status = 'active'"))
+  @@index([buyerId, grantedAt(sort: Desc)])
+  @@index([promptId])
+  @@map("entitlement")
+}
+
+/// Every provider webhook as received. (provider, event_id) makes replays harmless.
+model PaymentWebhookEvent {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  provider    String
+  eventId     String             @map("event_id")
+  eventType   String             @map("event_type")
+  payload     Json
+  status      WebhookEventStatus @default(received)
+  error       String?
+  receivedAt  DateTime           @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt DateTime?          @map("processed_at") @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@map("payment_webhook_event")
+}
+
+// ---------------------------------------------------------------------------
+// Trust
+// ---------------------------------------------------------------------------
+
+/// A staff decision on a submitted revision. Append-only.
+model ReviewDecision {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  revisionId   String             @map("revision_id") @db.Uuid
+  reviewerId   String?            @map("reviewer_id")
+  decision     ReviewDecisionKind
+  noteToAuthor String?            @map("note_to_author")
+  internalNote String?            @map("internal_note")
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  revision PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  reviewer User?          @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([revisionId, createdAt])
+  @@map("review_decision")
+}
+
+/// A staff test run. "Tested" needs a pass with model and date.
+model RevisionTest {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  revisionId String      @map("revision_id") @db.Uuid
+  testedById String?     @map("tested_by")
+  modelName  String      @map("model_name")
+  testedOn   DateTime    @map("tested_on") @db.Date
+  outcome    TestOutcome
+  notes      String?
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  revision PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  testedBy User?          @relation(fields: [testedById], references: [id], onDelete: SetNull)
+
+  @@index([revisionId])
+  @@map("revision_test")
+}
+
+/// Sign-in required to file. One open report per user per prompt.
+model Report {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  promptId       String       @map("prompt_id") @db.Uuid
+  revisionId     String?      @map("revision_id") @db.Uuid
+  reporterId     String?      @map("reporter_id")
+  reason         ReportReason
+  details        String       @default("")
+  status         ReportStatus @default(open)
+  handledById    String?      @map("handled_by")
+  handledAt      DateTime?    @map("handled_at") @db.Timestamptz(3)
+  resolutionNote String?      @map("resolution_note")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  prompt    Prompt          @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  revision  PromptRevision? @relation(fields: [revisionId], references: [id], onDelete: SetNull)
+  reporter  User?           @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  handledBy User?           @relation("ReportHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@unique([reporterId, promptId], map: "report_one_open_idx", where: raw("status = 'open'"))
+  @@index([status, createdAt])
+  @@index([promptId])
+  @@map("report")
+}
+
+/// Append-only record of staff and sensitive actions.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @map("actor_id")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  data       Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_log")
+}
+
+// ---------------------------------------------------------------------------
+// Search and jobs
+// ---------------------------------------------------------------------------
+
+/// Public search index: one row per published public prompt. Never holds paid prompt text.
+model SearchDocument {
+  promptId       String                       @id @map("prompt_id") @db.Uuid
+  revisionId     String                       @map("revision_id") @db.Uuid
+  title          String
+  summary        String                       @default("")
+  tagText        String                       @default("") @map("tag_text")
+  hubId          String?                      @map("hub_id") @db.Uuid
+  language       String
+  access         Access
+  aiTools        String[]                     @default([]) @map("ai_tools")
+  /// Generated column (title A, summary B, tags C). Defined in migration SQL.
+  searchTsv      Unsupported("tsvector")?     @default(dbgenerated("((setweight(to_tsvector('english'::regconfig, COALESCE(title, ''::text)), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, COALESCE(summary, ''::text)), 'B'::\"char\")) || setweight(to_tsvector('simple'::regconfig, COALESCE(tag_text, ''::text)), 'C'::\"char\"))")) @map("search_tsv")
+  /// Null until embedded; search falls back to keywords and says so.
+  embedding      Unsupported("vector(1536)")?
+  embeddingModel String?                      @map("embedding_model")
+  indexedAt      DateTime                     @default(now()) @map("indexed_at") @db.Timestamptz(3)
+
+  prompt   Prompt         @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  revision PromptRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  hub      Hub?           @relation(fields: [hubId], references: [id], onDelete: SetNull)
+
+  /// Really an HNSW index (vector_cosine_ops), created in migration SQL. Prisma cannot
+  /// express HNSW; declaring it here stops `migrate diff` from dropping it.
+  @@index([embedding], map: "search_document_embedding_hnsw_idx")
+  @@index([searchTsv], type: Gin)
+  @@index([aiTools], type: Gin)
+  @@index([hubId, access, language])
+  @@map("search_document")
+}
+
+/// Durable record of work to run after a commit (embedding, emails).
+model JobOutbox {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  kind      String
+  payload   Json      @default("{}")
+  status    JobStatus @default(pending)
+  attempts  Int       @default(0)
+  runAfter  DateTime  @default(now()) @map("run_after") @db.Timestamptz(3)
+  lastError String?   @map("last_error")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([runAfter], map: "job_outbox_pending_idx", where: raw("status = 'pending'"))
+  @@map("job_outbox")
+}

@@ -1,0 +1,67 @@
+# Prompy database
+
+PostgreSQL on Neon, managed with Prisma ORM 7. The schema is in `schema.prisma`;
+reviewed SQL migrations are in `migrations/`. The design review (ER diagram, every
+table, and the reasoning) is the "Prompy data model" page linked from issue #2.
+
+## Setup
+
+1. Put `DATABASE_URL` (Neon pooled connection string) in `.env.local`. See `.env.example`.
+2. `npm install` (runs `prisma generate`, which writes the client to `lib/generated/prisma`).
+3. `npm run db:migrate:deploy` applies migrations. Prisma uses the direct connection:
+   `DIRECT_URL` if set, otherwise `DATABASE_URL` without `-pooler`.
+
+Server code imports the client from `lib/db.ts` (server-only).
+
+## Tables
+
+| Area | Tables |
+| --- | --- |
+| Better Auth | `user`, `session`, `account`, `verification` |
+| Identity | `profile` (public creator profile, `is_official` for the Prompy team) |
+| Taxonomy | `hub`, `tag`, `revision_tag` |
+| Content | `prompt` (listing and lifecycle), `prompt_revision` (immutable snapshot), `prompt_revision_body` (full text, locked), `example` |
+| Library | `star`, `collection`, `collection_item` |
+| Commerce | `purchase_order`, `payment`, `refund`, `entitlement`, `payment_webhook_event` |
+| Trust | `review_decision`, `revision_test`, `report`, `audit_log` |
+| Search and jobs | `search_document` (tsvector + pgvector), `job_outbox` |
+
+## Better Auth compatibility
+
+`User`, `Session`, `Account` and `Verification` match Better Auth's core schema plus
+the admin plugin (`role`, `banned`, `banReason`, `banExpires`, `impersonatedBy`).
+Model and field names are what `prismaAdapter(db, { provider: "postgresql" })`
+expects; only the table and column names are mapped to snake_case, which the adapter
+does not see. Better Auth generates the text IDs for these tables. Put Prompy data in
+`Profile`, not on `User`. If you add a Better Auth plugin that needs tables, run its
+schema generator against this file and review the result as a new migration.
+
+## Rules that live in SQL, not in schema.prisma
+
+Prisma's schema language cannot express these, so they are in the migration SQL.
+Prisma does not read CHECK constraints or triggers, so later diffs leave them alone.
+
+- CHECK constraints: free prompts have no price, paid ones a positive price and
+  currency; published means public with a published revision; private means draft or
+  archived; slug and handle formats; positive amounts; text length limits.
+- Triggers: `star_count` follows real star rows; submitted revisions and their body,
+  examples and tags are frozen; the published revision must be an approved revision of
+  the same prompt; orders, reports and search rows must name a revision of their prompt;
+  an entitlement needs a paid order for the same buyer, prompt and revision;
+  `audit_log` and `review_decision` are append-only.
+- `search_document.search_tsv` is a generated column, and
+  `search_document_embedding_hnsw_idx` is an HNSW index (`vector_cosine_ops`).
+  The schema declares both in a form Prisma accepts, so `migrate diff` does not try
+  to drop them.
+
+## Making a schema change
+
+1. Edit `schema.prisma`.
+2. `npm run db:migrate:create -- --name <change>` writes a migration without applying it.
+   (`migrate dev` needs a shadow database; on Neon, set `shadowDatabaseUrl` in
+   `prisma.config.ts` to a separate branch or database.)
+3. Read the SQL. Add any CHECK or trigger by hand. If it drops
+   `search_document_embedding_hnsw_idx` or changes `search_tsv`, remove those lines.
+4. `npm run db:migrate:deploy`, then `npm run db:drift` should print an empty migration.
+
+Never edit an applied migration; add a new one.
