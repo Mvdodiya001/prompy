@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Compass, Menu, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useDemo } from "@/components/providers/demo-provider";
+import { signInHref } from "@/lib/auth/redirect";
 
 const links = [
   ["Explore", "/explore"],
@@ -14,7 +16,28 @@ const links = [
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
-  const { signedIn } = useDemo();
+  const router = useRouter();
+  const { ready, user, signOut } = useDemo();
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: Event) => {
+      if (
+        event instanceof KeyboardEvent
+          ? event.key === "Escape"
+          : !menuRef.current?.contains(event.target as Node)
+      )
+        setMenu(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menu]);
+  const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
   return (
     <header className="site-header">
       <div className="site-shell header-inner">
@@ -56,12 +79,59 @@ export function SiteHeader() {
           >
             <Search size={19} />
           </Link>
-          <Link
-            href={signedIn ? "/library" : "/auth"}
-            className="header-library"
-          >
-            {signedIn ? "My library" : "Demo sign in"}
-          </Link>
+          {!ready ? (
+            <span className="header-library" aria-hidden="true">
+              &nbsp;
+            </span>
+          ) : user ? (
+            <div className="account-menu" ref={menuRef}>
+              <button
+                type="button"
+                className="account-trigger"
+                aria-haspopup="menu"
+                aria-expanded={menu}
+                onClick={() => setMenu(!menu)}
+              >
+                <span className="account-avatar" aria-hidden="true">
+                  {initial}
+                </span>
+                Account
+              </button>
+              {menu && (
+                <div className="account-panel" role="menu">
+                  <div className="account-who">
+                    <strong>{user.name}</strong>
+                    {user.email}
+                  </div>
+                  <Link href="/library" role="menuitem" onClick={() => setMenu(false)}>
+                    My library
+                  </Link>
+                  <Link href="/library" role="menuitem" onClick={() => setMenu(false)}>
+                    Starred prompts
+                  </Link>
+                  <Link href="/settings" role="menuitem" onClick={() => setMenu(false)}>
+                    Account settings
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={async () => {
+                      setMenu(false);
+                      await signOut();
+                      router.replace("/");
+                      router.refresh();
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link href={signInHref("/library")} className="header-library">
+              Sign in
+            </Link>
+          )}
           <Link href="/create" className="button button-dark header-create">
             Share a prompt <ArrowUpRight size={16} />
           </Link>

@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { authClient } from "@/lib/auth/client";
 import type { LocalPrompt, PublicationStatus } from "@/lib/domain";
 import {
   isLocalPrompt,
@@ -19,14 +20,29 @@ import {
   type LocalReport,
 } from "@/lib/demo-storage";
 
+export type AccountUser = {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  image?: string | null;
+  role?: string | null;
+};
+
+/**
+ * Account state comes from the real Better Auth session (HTTP-only cookie).
+ * Stars, prompts and reports are still browser-local demo data until their
+ * server APIs land; they are kept per browser, not per account.
+ */
 type DemoContextValue = {
   ready: boolean;
+  /** Signed in with a verified email. */
   signedIn: boolean;
+  user: AccountUser | null;
   stars: string[];
   prompts: LocalPrompt[];
   reports: LocalReport[];
-  signIn: () => boolean;
-  signOut: () => boolean;
+  signOut: () => Promise<void>;
   toggleStar: (id: string) => boolean;
   savePrompt: (prompt: LocalPrompt) => boolean;
   deletePrompt: (id: string) => void;
@@ -38,42 +54,30 @@ type DemoContextValue = {
 const DemoContext = createContext<DemoContextValue | null>(null);
 
 export function DemoProvider({ children }: { children: React.ReactNode }) {
-  const [ready, setReady] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
+  const user = (session?.user as AccountUser | undefined) ?? null;
+  const signedIn = Boolean(user?.emailVerified);
+  const ready = storageReady && !isPending;
   const [stars, setStars] = useState<string[]>([]);
   const [prompts, setPrompts] = useState<LocalPrompt[]>([]);
   const [reports, setReports] = useState<LocalReport[]>([]);
 
   useEffect(() => {
     try {
-      setSignedIn(localStorage.getItem(storageKeys.account) === "demo");
+      // The old demo "signed in" flag is no longer used.
+      localStorage.removeItem(storageKeys.account);
     } catch {
-      setSignedIn(false);
+      // storage unavailable
     }
     setStars(readArray(storageKeys.stars, isString));
     setPrompts(readArray(storageKeys.prompts, isLocalPrompt));
     setReports(readArray(storageKeys.reports, isLocalReport));
-    setReady(true);
+    setStorageReady(true);
   }, []);
 
-  const signIn = useCallback(() => {
-    try {
-      localStorage.setItem(storageKeys.account, "demo");
-      setSignedIn(true);
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
-
-  const signOut = useCallback(() => {
-    try {
-      localStorage.removeItem(storageKeys.account);
-      setSignedIn(false);
-      return true;
-    } catch {
-      return false;
-    }
+  const signOut = useCallback(async () => {
+    await authClient.signOut();
   }, []);
 
   const toggleStar = useCallback(
@@ -147,10 +151,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ready,
       signedIn,
+      user,
       stars,
       prompts,
       reports,
-      signIn,
       signOut,
       toggleStar,
       savePrompt,
@@ -162,10 +166,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     [
       ready,
       signedIn,
+      user,
       stars,
       prompts,
       reports,
-      signIn,
       signOut,
       toggleStar,
       savePrompt,

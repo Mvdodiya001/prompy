@@ -20,9 +20,9 @@ export function ModerationPage() {
       <main className="site-shell standard-page">
         <EmptyState
           title="Review studio preview"
-          description="Enter the demo space to view the local review workflow. This is not an administrator account."
+          description="Sign in with a reviewer or admin account to open the review studio."
           href="/auth?next=%2Fmoderation"
-          action="Enter demo space"
+          action="Sign in"
         />
       </main>
     );
@@ -52,11 +52,11 @@ export function ModerationPage() {
       <div className="moderation-warning">
         <ShieldAlert size={22} />
         <div>
-          <strong>No real admin authorization</strong>
+          <strong>Reviewers and admins only</strong>
           <p>
-            This page is a UI preview. Actions change only browser-local demo
-            records. The backend must restrict moderation to authorized staff
-            and retain an audit trail.
+            Access is checked against your account role on the server. The
+            queue below is still browser-local demo data: actions do not change
+            real prompts or write the audit log yet.
           </p>
         </div>
       </div>

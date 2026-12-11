@@ -1,0 +1,158 @@
+/* Sign-in, registration, recovery and account menu */
+.auth-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+.auth-form label {
+  display: grid;
+  gap: 7px;
+  color: #495144;
+  font-size: 12px;
+  font-weight: 700;
+}
+.auth-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 1px solid #cbd0c4;
+  border-radius: 2px;
+  background: white;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+}
+.auth-form input[aria-invalid="true"] {
+  border-color: #9b3528;
+}
+.auth-form .field-hint {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.auth-form .button,
+.auth-google {
+  width: 100%;
+  justify-content: center;
+}
+.auth-google {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #b9bfb0;
+  background: white;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-google:hover:not(:disabled) {
+  border-color: var(--olive);
+}
+.auth-google:disabled,
+.auth-form .button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 18px;
+  font-size: 13px;
+}
+.auth-note {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #bec7b7;
+  background: #edf3e8;
+  color: #2f4b2a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.account-menu {
+  position: relative;
+}
+.account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--light);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.account-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--olive);
+  color: var(--paper);
+  font-size: 12px;
+}
+.account-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  display: grid;
+  min-width: 230px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--light);
+  box-shadow: 0 14px 30px rgba(25, 30, 18, 0.12);
+}
+.account-panel .account-who {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.account-panel .account-who strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+}
+.account-panel a,
+.account-panel button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.account-panel a:hover,
+.account-panel button:hover,
+.account-panel a:focus-visible,
+.account-panel button:focus-visible {
+  background: #edf3e8;
+}

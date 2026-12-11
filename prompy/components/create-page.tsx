@@ -148,9 +148,9 @@ export function CreatePage({ editId }: { editId?: string }) {
       <main className="site-shell standard-page">
         <EmptyState
           title="Create in your demo space"
-          description="Use the demo profile to try the publishing editor. Real author attribution and privacy require the backend."
+          description="Sign in with a verified account to draft a prompt. Drafts still stay in this browser until prompt storage is connected."
           href="/auth?next=%2Fcreate"
-          action="Enter demo space"
+          action="Sign in"
         />
       </main>
     );
