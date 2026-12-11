@@ -28,7 +28,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function allowedOrigins(request: Request) {
   const origins = new Set(serverEnv.trustedOrigins);
-  if (serverEnv.authUrl) origins.add(new URL(serverEnv.authUrl).origin);
+  if (serverEnv.authUrl) origins.add(serverEnv.authUrl);
   else origins.add(new URL(request.url).origin);
   return origins;
 }

@@ -24,10 +24,12 @@ export function SettingsPage({
   email,
   profile: initial,
   googleEnabled,
+  githubEnabled,
 }: {
   email: string;
   profile: Profile;
   googleEnabled: boolean;
+  githubEnabled: boolean;
 }) {
   const router = useRouter();
   const { signOut } = useDemo();
@@ -137,7 +139,7 @@ export function SettingsPage({
           <LockKeyhole size={24} />
           <h2>Security</h2>
           <p>
-            Sign-in methods: {accounts.length ? accounts.map((id) => (id === "credential" ? "email and password" : id)).join(", ") : "…"}.
+            Sign-in methods: {accounts.length ? accounts.map((id) => ({ credential: "email and password", google: "Google", github: "GitHub" })[id] ?? id).join(", ") : "…"}.
           </p>
           {googleEnabled && !accounts.includes("google") && (
             <button
@@ -148,6 +150,17 @@ export function SettingsPage({
               }
             >
               Link Google account
+            </button>
+          )}
+          {githubEnabled && !accounts.includes("github") && (
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={() =>
+                void authClient.linkSocial({ provider: "github", callbackURL: "/settings" })
+              }
+            >
+              Link GitHub account
             </button>
           )}
           <h3 style={{ margin: "8px 0 0", fontSize: 14 }}>Active sessions</h3>

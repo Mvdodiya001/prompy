@@ -26,7 +26,7 @@ export const auth = betterAuth({
   // prisma/schema.prisma (snake_case tables, camelCase fields).
   database: prismaAdapter(db, { provider: "postgresql" }),
   trustedOrigins: [
-    ...(serverEnv.authUrl ? [new URL(serverEnv.authUrl).origin] : []),
+    ...(serverEnv.authUrl ? [serverEnv.authUrl] : []),
     ...serverEnv.trustedOrigins,
   ],
 
@@ -87,19 +87,32 @@ export const auth = betterAuth({
     },
   },
 
-  socialProviders: serverEnv.google
-    ? {
-        google: {
-          clientId: serverEnv.google.clientId,
-          clientSecret: serverEnv.google.clientSecret,
-          prompt: "select_account",
-        },
-      }
-    : {},
+  // Each provider is enabled only when its client ID and secret are set.
+  // Callback URLs: <BETTER_AUTH_URL>/api/auth/callback/google and .../github.
+  socialProviders: {
+    ...(serverEnv.google
+      ? {
+          google: {
+            clientId: serverEnv.google.clientId,
+            clientSecret: serverEnv.google.clientSecret,
+            prompt: "select_account" as const,
+          },
+        }
+      : {}),
+    ...(serverEnv.github
+      ? {
+          github: {
+            clientId: serverEnv.github.clientId,
+            clientSecret: serverEnv.github.clientSecret,
+          },
+        }
+      : {}),
+  },
 
   account: {
-    // Link Google to an existing account only when Google says the email is
-    // verified and the local account verified it too. No different-email links.
+    // Link Google or GitHub to an existing account only when the provider says
+    // the email is verified and the local account verified it too. No
+    // different-email links.
     accountLinking: {
       enabled: true,
       trustedProviders: [],

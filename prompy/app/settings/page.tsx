@@ -15,6 +15,7 @@ export default async function Page() {
       email={session.user.email}
       profile={profile}
       googleEnabled={authFeatures().google}
+      githubEnabled={authFeatures().github}
     />
   );
 }

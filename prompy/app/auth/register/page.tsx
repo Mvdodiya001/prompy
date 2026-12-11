@@ -24,7 +24,9 @@ export default async function Page({
           Email delivery is not configured on this server, so email accounts are unavailable.
         </p>
       )}
-      <AuthForm mode="register" next={next} googleEnabled={authFeatures().google} />
+      <AuthForm mode="register" next={next} googleEnabled={authFeatures().google}
+        githubEnabled={authFeatures().github}
+      />
     </AuthShell>
   );
 }

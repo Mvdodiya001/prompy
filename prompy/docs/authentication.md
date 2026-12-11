@@ -31,7 +31,7 @@ tables and columns are snake_case.
   A `profile` row with a generated handle is created for every new user.
 - **Verify email:** required before email/password sign-in. The link is valid for
   24 hours and signs the user in. Signing in unverified sends a fresh link.
-- **Sign in / out:** email and password, or Google. Sessions are database rows in
+- **Sign in / out:** email and password, Google or GitHub. Sessions are database rows in
   an HTTP-only, SameSite=Lax cookie (Secure in production). They last 7 days and
   refresh daily. There is no cookie cache, so revocation, bans and role changes
   apply on the next request.
@@ -43,6 +43,9 @@ tables and columns are snake_case.
   set. Redirect URI: `<BETTER_AUTH_URL>/api/auth/callback/google`. A Google
   identity links to an existing account only when both sides have verified the
   same email; signed-in users can also link Google from Settings.
+- **GitHub:** shown only when `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are
+  set. Callback URL: `<BETTER_AUTH_URL>/api/auth/callback/github`. Same linking
+  rules as Google; GitHub must share a verified email.
 - **Roles:** stored in `user.role`. `reviewer` and `admin` can open
   `/moderation`; everyone else gets a 404. Grant the first admin with
   `npm run auth:set-role -- you@example.com admin`. Better Auth's admin endpoints
@@ -64,7 +67,9 @@ tables and columns are snake_case.
 ## Environment
 
 See `.env.example`. `BETTER_AUTH_SECRET` (32+ random bytes) and `BETTER_AUTH_URL`
-are required in production. Add preview URLs to `BETTER_AUTH_TRUSTED_ORIGINS`.
+are required in production. On Vercel previews the deployment's own URL
+(`VERCEL_BRANCH_URL`, `VERCEL_URL`) is used and trusted automatically; other
+origins go in `BETTER_AUTH_TRUSTED_ORIGINS`.
 
 ## Not in this change
 

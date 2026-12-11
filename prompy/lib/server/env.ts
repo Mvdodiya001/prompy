@@ -7,21 +7,65 @@ const read = (name: string) => {
 
 const isProduction = process.env.NODE_ENV === "production";
 
+/**
+ * Turns "prompy.app", "https://prompy.app/" or "https://prompy.app/x" into
+ * "https://prompy.app". Returns undefined (with a warning that never prints
+ * the value) when the input is not a usable URL, so a bad variable cannot
+ * crash the build.
+ */
+function toOrigin(value: string | undefined, name: string) {
+  if (!value) return undefined;
+  for (const candidate of [value, `https://${value}`]) {
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === "http:" || url.protocol === "https:") return url.origin;
+    } catch {
+      // try the next form
+    }
+  }
+  console.warn(`[prompy] ${name} is not a valid URL and was ignored.`);
+  return undefined;
+}
+
+// On Vercel previews the app runs on its own deployment URL, so auth must use
+// that URL rather than the production one in BETTER_AUTH_URL.
+const vercelEnv = read("VERCEL_ENV");
+const vercelPreviewOrigins = [
+  toOrigin(read("VERCEL_BRANCH_URL"), "VERCEL_BRANCH_URL"),
+  toOrigin(read("VERCEL_URL"), "VERCEL_URL"),
+].filter((origin): origin is string => Boolean(origin));
+
+const authUrl =
+  vercelEnv === "preview" && vercelPreviewOrigins.length
+    ? vercelPreviewOrigins[0]
+    : (toOrigin(read("BETTER_AUTH_URL"), "BETTER_AUTH_URL") ??
+      toOrigin(read("VERCEL_PROJECT_PRODUCTION_URL"), "VERCEL_PROJECT_PRODUCTION_URL"));
+
 /** Central, typed access to server configuration. Never import in client code. */
 export const serverEnv = {
   isProduction,
   databaseUrl: read("DATABASE_URL"),
-  authUrl: read("BETTER_AUTH_URL"),
+  /** Origin of this deployment, e.g. https://prompy.app. */
+  authUrl,
   authSecret: read("BETTER_AUTH_SECRET"),
-  trustedOrigins: (read("BETTER_AUTH_TRUSTED_ORIGINS") ?? "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean),
+  trustedOrigins: [
+    ...(read("BETTER_AUTH_TRUSTED_ORIGINS") ?? "")
+      .split(",")
+      .map((origin) => toOrigin(origin.trim(), "BETTER_AUTH_TRUSTED_ORIGINS")),
+    ...(vercelEnv === "preview" ? vercelPreviewOrigins : []),
+  ].filter((origin): origin is string => Boolean(origin)),
   google:
     read("GOOGLE_CLIENT_ID") && read("GOOGLE_CLIENT_SECRET")
       ? {
           clientId: read("GOOGLE_CLIENT_ID")!,
           clientSecret: read("GOOGLE_CLIENT_SECRET")!,
+        }
+      : null,
+  github:
+    read("GITHUB_CLIENT_ID") && read("GITHUB_CLIENT_SECRET")
+      ? {
+          clientId: read("GITHUB_CLIENT_ID")!,
+          clientSecret: read("GITHUB_CLIENT_SECRET")!,
         }
       : null,
   /** Better Auth Infra key: enables the dashboard plugin and hosted email. */

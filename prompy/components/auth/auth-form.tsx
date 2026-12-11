@@ -17,6 +17,7 @@ type Props = {
   /** Reset token from the emailed link. */
   token?: string;
   googleEnabled: boolean;
+  githubEnabled?: boolean;
 };
 
 const copy: Record<AuthMode, { title: string; lead: string; submit: string }> = {
@@ -58,7 +59,7 @@ function messageFor(error: Failure) {
   return error.status && error.status < 500 && error.message ? error.message : GENERIC;
 }
 
-export function AuthForm({ mode, next, token, googleEnabled }: Props) {
+export function AuthForm({ mode, next, token, googleEnabled, githubEnabled = false }: Props) {
   const router = useRouter();
   const destination = safeRedirect(next);
   const [email, setEmail] = useState("");
@@ -131,11 +132,11 @@ export function AuthForm({ mode, next, token, googleEnabled }: Props) {
     }
   }
 
-  async function google() {
+  async function social(provider: "google" | "github") {
     setError("");
     setBusy(true);
     const { error: failure } = await authClient.signIn.social({
-      provider: "google",
+      provider,
       callbackURL: destination,
       errorCallbackURL: `/auth${q}`,
       newUserCallbackURL: destination,
@@ -187,10 +188,11 @@ export function AuthForm({ mode, next, token, googleEnabled }: Props) {
         <em>.</em>
       </h1>
       <p>{text.lead}</p>
-      {(mode === "sign-in" || mode === "register") && googleEnabled && (
+      {(mode === "sign-in" || mode === "register") && (googleEnabled || githubEnabled) && (
         <>
           <div className="auth-form" style={{ marginBottom: 0 }}>
-            <button type="button" className="auth-google" onClick={google} disabled={busy}>
+            {googleEnabled && (
+            <button type="button" className="auth-google" onClick={() => void social("google")} disabled={busy}>
               <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
                 <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z" />
                 <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.5-4.1 7-10.2 7-17.6z" />
@@ -199,6 +201,15 @@ export function AuthForm({ mode, next, token, googleEnabled }: Props) {
               </svg>
               Continue with Google
             </button>
+            )}
+            {githubEnabled && (
+              <button type="button" className="auth-google" onClick={() => void social("github")} disabled={busy}>
+                <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+                  <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+                </svg>
+                Continue with GitHub
+              </button>
+            )}
           </div>
           <div className="auth-divider">or use email</div>
         </>

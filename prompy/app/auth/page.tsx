@@ -13,9 +13,10 @@ type Search = Promise<{ next?: string | string[]; error?: string | string[] }>;
 
 const errors: Record<string, string> = {
   account_not_linked:
-    "An account with this email already exists. Sign in with your password, then link Google from settings.",
-  email_not_found: "Google did not share an email address with Prompy.",
-  "unable_to_link_account": "We could not link that Google account.",
+    "An account with this email already exists. Sign in with your password, then link this provider from settings.",
+  email_not_found:
+    "The provider did not share an email address with Prompy. On GitHub, make your email visible or verified and try again.",
+  unable_to_link_account: "We could not link that account.",
 };
 
 export default async function AuthPage({ searchParams }: { searchParams: Search }) {
@@ -28,10 +29,12 @@ export default async function AuthPage({ searchParams }: { searchParams: Search 
     <AuthShell>
       {code && (
         <p role="alert" className="form-error">
-          {errors[code] ?? "Sign-in with Google did not complete. Try again."}
+          {errors[code] ?? "Social sign-in did not complete. Try again."}
         </p>
       )}
-      <AuthForm mode="sign-in" next={next} googleEnabled={authFeatures().google} />
+      <AuthForm mode="sign-in" next={next} googleEnabled={authFeatures().google}
+        githubEnabled={authFeatures().github}
+      />
     </AuthShell>
   );
 }
