@@ -28,7 +28,7 @@ const copy: Record<AuthMode, { title: string; lead: string; submit: string }> = 
   },
   register: {
     title: "Create your space",
-    lead: "Free to join. Browsing and copying free prompts never needs an account.",
+    lead: "Free to join. Create an account to browse, copy and share prompts.",
     submit: "Create account",
   },
   forgot: {
@@ -308,9 +308,6 @@ export function AuthForm({ mode, next, token, googleEnabled, githubEnabled = fal
             Back to sign in
           </Link>
         )}
-        <Link href="/explore" className="text-link">
-          Continue browsing publicly
-        </Link>
       </div>
     </>
   );

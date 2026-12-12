@@ -50,8 +50,8 @@ export default async function Page({
             </p>
           ) : (
             <p>
-              Open the link we emailed you to finish setting up your account. Until then you can
-              browse, but not star, save or publish.
+              Open the link we emailed you to finish setting up your account. You can use Prompy
+              once your email is verified.
             </p>
           )}
           <ResendVerification

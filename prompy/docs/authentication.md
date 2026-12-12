@@ -13,7 +13,7 @@ Neon PostgreSQL database described in `prisma/README.md`.
 | `lib/auth/session.ts` | `getSession`, `requireSession`, `requirePermission` for server components |
 | `lib/auth/redirect.ts` | `safeRedirect` and `signInHref` (same-origin redirects only) |
 | `app/api/auth/[...all]/route.ts` | Better Auth HTTP endpoints under `/api/auth/*` |
-| `proxy.ts` | 307 to sign-in for `/settings` and `/moderation`, 404 for non-staff on `/moderation` |
+| `proxy.ts` | Site-wide sign-in gate (see below) |
 | `lib/server/api.ts` | `withAuth` wrapper for Prompy's own API routes (origin check, verified session, permission) |
 | `lib/server/email.ts` | Verification and reset emails |
 | `lib/server/profiles.ts` | Creates and updates the public `profile` row |
@@ -70,6 +70,17 @@ See `.env.example`. `BETTER_AUTH_SECRET` (32+ random bytes) and `BETTER_AUTH_URL
 are required in production. On Vercel previews the deployment's own URL
 (`VERCEL_BRANCH_URL`, `VERCEL_URL`) is used and trusted automatically; other
 origins go in `BETTER_AUTH_TRUSTED_ORIGINS`.
+
+## What is public
+
+Only the landing page (`/`) and the `/auth` pages are open to visitors.
+`proxy.ts` sends every other page to `/auth?next=<page>` until the visitor is
+signed in with a verified email, then back to that page. A signed-in but
+unverified account goes to `/auth/verify-email`. Prompy's API routes answer
+`401` instead of redirecting and check the session again themselves. Better
+Auth's own endpoints (`/api/auth/*`) and static files are not gated. Signed-in
+visitors who open the sign-in or register page are sent on to `next` (or the
+library).
 
 ## Not in this change
 
