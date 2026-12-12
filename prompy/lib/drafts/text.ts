@@ -1,0 +1,67 @@
+/** Pure text helpers for drafts. No database, no framework. */
+
+const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/; // matches the database slug CHECKs
+
+export function slugify(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** URL slug for a new prompt: title words plus a short unique suffix. */
+export function makePromptSlug(title: string, suffix: string): string {
+  const base = slugify(title).slice(0, 60).replace(/-+$/g, "") || "prompt";
+  const slug = `${base}-${suffix}`;
+  if (!SLUG_PATTERN.test(slug)) throw new Error("Could not build a valid slug.");
+  return slug;
+}
+
+/** A tag as shown (trimmed, single spaces) and as stored (slug). */
+export function normaliseTag(raw: string): { name: string; slug: string } | null {
+  const name = raw.trim().replace(/\s+/g, " ").replace(/^#+/, "");
+  const slug = slugify(name);
+  return name && slug ? { name, slug } : null;
+}
+
+/** Normalises a list of tags: removes blanks and duplicates (by slug), keeps order. */
+export function normaliseTags(raw: string[]): { name: string; slug: string }[] {
+  const seen = new Set<string>();
+  const tags: { name: string; slug: string }[] = [];
+  for (const item of raw) {
+    const tag = normaliseTag(item);
+    if (tag && !seen.has(tag.slug)) {
+      seen.add(tag.slug);
+      tags.push(tag);
+    }
+  }
+  return tags;
+}
+
+/** {placeholder} names used in a prompt, in order of first use. */
+export function detectPlaceholders(body: string): string[] {
+  const keys = new Set<string>();
+  for (const match of body.matchAll(/\{([A-Za-z][A-Za-z0-9_]{0,39})\}/g)) {
+    keys.add(match[1]!);
+  }
+  return [...keys];
+}
+
+export const placeholderLabel = (key: string) => key.replace(/_/g, " ");
+
+/** Whole rupees typed by the user -> paise, or null if it is not a valid price. */
+export function rupeesToMinor(input: string, maxRupees: number): number | null {
+  const text = input.trim();
+  if (!/^\d{1,7}$/.test(text)) return null;
+  const rupees = Number(text);
+  return rupees >= 1 && rupees <= maxRupees ? rupees * 100 : null;
+}
+
+export const minorToRupees = (minor: number | null): string =>
+  minor ? String(Math.round(minor / 100)) : "";
+
+/** Text that identical prompts share: case, spacing and line endings ignored. */
+export const normaliseForHash = (body: string) =>
+  body.replace(/\r\n/g, "\n").trim().replace(/\s+/g, " ").toLowerCase();

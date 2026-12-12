@@ -2,6 +2,7 @@ import "server-only";
 import { auth, type AuthSession } from "@/lib/auth/server";
 import { hasPermission, type Permission } from "@/lib/auth/roles";
 import { serverEnv } from "./env";
+import { HttpError } from "./http-error";
 
 const PRIVATE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -15,14 +16,7 @@ export const privateJson = (body: unknown, status = 200) =>
 export const apiError = (status: number, message: string) =>
   privateJson({ error: message }, status);
 
-export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { HttpError };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -81,9 +75,24 @@ export function withAuth<C>(
   };
 }
 
-export async function readJson(request: Request): Promise<unknown> {
+/**
+ * Reads a JSON request body. Rejects bodies over `maxBytes` before parsing,
+ * using the declared length and then the real one.
+ */
+export async function readJson(request: Request, maxBytes = 100_000): Promise<unknown> {
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > maxBytes) throw new HttpError(413, "That request is too large.");
+  let text: string;
   try {
-    return await request.json();
+    text = await request.text();
+  } catch {
+    throw new HttpError(400, "Request body must be JSON.");
+  }
+  if (new TextEncoder().encode(text).length > maxBytes) {
+    throw new HttpError(413, "That request is too large.");
+  }
+  try {
+    return JSON.parse(text);
   } catch {
     throw new HttpError(400, "Request body must be JSON.");
   }
