@@ -208,3 +208,8 @@
     transition-duration: 0.01ms !important;
   }
 }
+@media (max-width: 480px) {
+  .pager .text-link {
+    display: none;
+  }
+}

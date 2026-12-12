@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { catalog, getCreator } from "@/lib/catalog";
 import { PromptCard } from "@/components/prompt-card";
+import { catalogCard } from "@/lib/discovery/catalog-cards";
 
 export default async function CreatorPage({
   params,
@@ -37,7 +38,7 @@ export default async function CreatorPage({
       </div>
       <div className="prompt-grid">
         {prompts.map((prompt) => (
-          <PromptCard key={prompt.id} prompt={prompt} />
+          <PromptCard key={prompt.id} prompt={catalogCard(prompt)} />
         ))}
       </div>
       <p className="browse-footnote">
