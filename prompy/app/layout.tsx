@@ -12,6 +12,7 @@ import { SiteFooter } from "@/components/site-footer";
 import "./globals.css";
 import "@/styles/base.css";
 import "@/styles/shell.css";
+import "@/styles/auth.css";
 import "@/styles/discovery.css";
 import "@/styles/browse.css";
 import "@/styles/detail.css";

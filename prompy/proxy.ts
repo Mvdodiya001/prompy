@@ -1,0 +1,64 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { auth } from "@/lib/auth/server";
+import { safeRedirect, signInHref } from "@/lib/auth/redirect";
+import { hasPermission } from "@/lib/auth/roles";
+
+/**
+ * Site-wide sign-in gate. Only the landing page and the /auth pages (sign in,
+ * register, password reset, email verification) are public. Every other page
+ * needs a signed-in account with a verified email: guests are redirected to
+ * /auth and sent back afterwards. Prompy's API routes answer 401 instead of
+ * redirecting, and also check the session themselves (lib/server/api.ts).
+ */
+const isPublicPage = (pathname: string) =>
+  pathname === "/" || pathname === "/auth" || pathname.startsWith("/auth/");
+
+/** Sign-in pages that a signed-in visitor should skip. */
+const SIGN_IN_PAGES = new Set(["/auth", "/auth/register", "/auth/forgot-password"]);
+
+export async function proxy(request: NextRequest) {
+  const { pathname, search, searchParams } = request.nextUrl;
+  if (isPublicPage(pathname) && !SIGN_IN_PAGES.has(pathname)) return NextResponse.next();
+
+  const session = await auth.api.getSession({ headers: request.headers });
+  const signedIn = Boolean(session?.user.emailVerified);
+
+  if (SIGN_IN_PAGES.has(pathname)) {
+    return signedIn
+      ? NextResponse.redirect(new URL(safeRedirect(searchParams.get("next")), request.url))
+      : NextResponse.next();
+  }
+
+  if (pathname.startsWith("/api/")) {
+    if (!signedIn) {
+      return NextResponse.json(
+        { error: "Sign in to continue." },
+        { status: 401, headers: { "Cache-Control": "private, no-store, max-age=0" } },
+      );
+    }
+    return NextResponse.next();
+  }
+
+  if (!session || !signedIn) {
+    // Signed in but unverified: finish verification first.
+    const target = session ? "/auth/verify-email" : signInHref(pathname + search);
+    return NextResponse.redirect(new URL(target, request.url));
+  }
+  if (
+    pathname.startsWith("/moderation") &&
+    !hasPermission(session.user.role, { submission: ["review"] })
+  ) {
+    return NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
+  }
+  const response = NextResponse.next();
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  return response;
+}
+
+export const config = {
+  matcher: [
+    // Everything except Better Auth's own endpoints (they handle their own
+    // access rules), Next.js internals and static files with an extension.
+    "/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)",
+  ],
+};

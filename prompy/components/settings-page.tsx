@@ -1,58 +1,197 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowRight, LockKeyhole, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LockKeyhole, LogOut, UserRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth/client";
 import { useDemo } from "@/components/providers/demo-provider";
 
-export function SettingsPage() {
-  const { ready, signedIn, signOut } = useDemo();
+type Profile = {
+  handle: string;
+  displayName: string;
+  bio: string;
+  official: boolean;
+};
+
+type SessionRow = {
+  token: string;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+  updatedAt: Date | string;
+};
+
+export function SettingsPage({
+  email,
+  profile: initial,
+  googleEnabled,
+  githubEnabled,
+}: {
+  email: string;
+  profile: Profile;
+  googleEnabled: boolean;
+  githubEnabled: boolean;
+}) {
+  const router = useRouter();
+  const { signOut } = useDemo();
+  const { data: current } = authClient.useSession();
+  const [displayName, setDisplayName] = useState(initial.displayName);
+  const [bio, setBio] = useState(initial.bio);
+  const [profileMsg, setProfileMsg] = useState("");
+  const [profileErr, setProfileErr] = useState("");
+  const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [accounts, setAccounts] = useState<string[]>([]);
+  const [msg, setMsg] = useState("");
+
+  const load = async () => {
+    const [list, linked] = await Promise.all([
+      authClient.listSessions(),
+      authClient.listAccounts(),
+    ]);
+    setSessions((list.data ?? []) as SessionRow[]);
+    setAccounts((linked.data ?? []).map((account) => account.providerId));
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function saveProfile(event: React.FormEvent) {
+    event.preventDefault();
+    setProfileMsg("");
+    setProfileErr("");
+    const response = await fetch("/api/me/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName: displayName.trim(), bio: bio.trim() }),
+    });
+    if (response.ok) setProfileMsg("Profile saved.");
+    else
+      setProfileErr(
+        ((await response.json().catch(() => ({}))) as { error?: string }).error ??
+          "Could not save your profile.",
+      );
+  }
+
+  async function leave() {
+    await signOut();
+    router.replace("/");
+    router.refresh();
+  }
+
+  async function revoke(token: string) {
+    await authClient.revokeSession({ token });
+    setMsg("Session signed out.");
+    await load();
+  }
+
+  async function revokeOthers() {
+    await authClient.revokeOtherSessions();
+    setMsg("Signed out of all other devices.");
+    await load();
+  }
+
   return (
     <main className="site-shell standard-page settings-page">
       <div className="page-heading compact">
-        <span className="eyebrow">YOUR ACCOUNT / PROTOTYPE</span>
+        <span className="eyebrow">YOUR ACCOUNT</span>
         <h1>
           Account settings<em>.</em>
         </h1>
-        <p>
-          The account experience is prepared for a future authentication
-          service.
-        </p>
+        <p>Signed in as {email}.</p>
       </div>
       <div className="settings-grid">
         <section className="form-card">
           <UserRound size={24} />
-          <h2>Profile</h2>
+          <h2>Public profile</h2>
           <p>
-            {!ready
-              ? "Loading…"
-              : signedIn
-                ? "You are using the local demo profile. Public author attribution will be assigned by the backend when you submit a prompt."
-                : "You are browsing as a visitor."}
+            Shown on prompts you publish. Your handle is /creator/{initial.handle}. Your email is
+            never shown.
           </p>
-          {signedIn ? (
-            <button
-              type="button"
-              className="button button-outline"
-              onClick={signOut}
-            >
-              Leave demo profile
+          <form className="auth-form" onSubmit={saveProfile} style={{ marginTop: 0 }}>
+            <label>
+              Display name
+              <input
+                value={displayName}
+                maxLength={60}
+                required
+                onChange={(event) => setDisplayName(event.target.value)}
+              />
+            </label>
+            <label>
+              Bio
+              <input value={bio} maxLength={280} onChange={(event) => setBio(event.target.value)} />
+            </label>
+            {profileErr && (
+              <p role="alert" className="form-error">
+                {profileErr}
+              </p>
+            )}
+            {profileMsg && (
+              <p role="status" className="success-text">
+                {profileMsg}
+              </p>
+            )}
+            <button type="submit" className="button button-dark">
+              Save profile
             </button>
-          ) : (
-            <Link href="/auth" className="button button-dark">
-              Use demo profile <ArrowRight size={16} />
-            </Link>
-          )}
+          </form>
         </section>
         <section className="form-card">
           <LockKeyhole size={24} />
-          <h2>Privacy & access</h2>
+          <h2>Security</h2>
           <p>
-            Private prompts, stars, and draft submissions currently live in this
-            browser only. They are not synchronized, backed up, or protected by
-            a real account. Paid prompts remain locked because payments and
-            entitlements are not connected.
+            Sign-in methods: {accounts.length ? accounts.map((id) => ({ credential: "email and password", google: "Google", github: "GitHub" })[id] ?? id).join(", ") : "…"}.
           </p>
-          <p>Do not enter confidential information in this prototype.</p>
+          {googleEnabled && !accounts.includes("google") && (
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={() =>
+                void authClient.linkSocial({ provider: "google", callbackURL: "/settings" })
+              }
+            >
+              Link Google account
+            </button>
+          )}
+          {githubEnabled && !accounts.includes("github") && (
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={() =>
+                void authClient.linkSocial({ provider: "github", callbackURL: "/settings" })
+              }
+            >
+              Link GitHub account
+            </button>
+          )}
+          <h3 style={{ margin: "8px 0 0", fontSize: 14 }}>Active sessions</h3>
+          {msg && (
+            <p role="status" className="success-text">
+              {msg}
+            </p>
+          )}
+          <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8 }}>
+            {sessions.map((item) => (
+              <li key={item.token} style={{ fontSize: 12, display: "flex", justifyContent: "space-between", gap: 10 }}>
+                <span>
+                  {(item.userAgent ?? "Unknown device").slice(0, 60)}
+                  {item.token === current?.session.token && " (this device)"}
+                </span>
+                {item.token !== current?.session.token && (
+                  <button type="button" className="text-link" onClick={() => void revoke(item.token)}>
+                    Sign out
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {sessions.length > 1 && (
+            <button type="button" className="button button-outline" onClick={() => void revokeOthers()}>
+              Sign out other devices
+            </button>
+          )}
+          <button type="button" className="button button-dark" onClick={() => void leave()}>
+            <LogOut size={16} /> Sign out
+          </button>
         </section>
       </div>
     </main>

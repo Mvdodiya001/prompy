@@ -13,7 +13,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:status": "prisma migrate status",
     "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "auth:set-role": "node scripts/set-role.mjs"
   },
   "dependencies": {
     "@better-auth/infra": "^0.4.36",
