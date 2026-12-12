@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import {
   cardSelect,
   cursorWhere,
@@ -46,63 +47,63 @@ describe("listing privacy", () => {
   it("never selects prompt text or the revision body", () => {
     const keys = selectKeys(cardSelect);
     for (const forbidden of ["body", "lockedPreview", "placeholders", "contentHash", "email"]) {
-      expect(keys).not.toContain(forbidden);
+      assert.ok(!keys.includes(forbidden), `${forbidden} must not be selected`);
     }
   });
 
   it("only matches public, published prompts with a published revision", () => {
-    expect(publicPromptWhere(true)).toEqual({
+    assert.deepEqual(publicPromptWhere(true), {
       visibility: "public",
       status: "published",
       publishedRevisionId: { not: null },
       publishedAt: { not: null },
     });
-    expect(publicPromptWhere(false)).toMatchObject({ isSeed: false });
+    assert.equal(publicPromptWhere(false).isSeed, false);
   });
 
   it("builds cards with no field that could carry prompt text", () => {
     const card = toCard(row);
-    expect(Object.keys(card).sort()).toEqual(
-      ["access", "author", "currency", "hub", "id", "isSample", "priceMinor",
-       "slug", "starCount", "summary", "tags", "title", "type"].sort(),
-    );
-    expect(card.tags).toEqual(["brief", "planning"]);
-    expect(card.author).toEqual({
+    assert.deepEqual(Object.keys(card).sort(), [
+      "access", "author", "currency", "hub", "id", "isSample", "priceMinor",
+      "slug", "starCount", "summary", "tags", "title", "type",
+    ]);
+    assert.deepEqual(card.tags, ["brief", "planning"]);
+    assert.deepEqual(card.author, {
       handle: "maya",
       href: null,
       name: "Maya Shah",
       initials: "MS",
       official: false,
     });
-    expect(card.hub?.image).toBe("/images/observatory.webp");
-    expect(card.isSample).toBe(true);
+    assert.equal(card.hub?.image, "/images/observatory.webp");
+    assert.equal(card.isSample, true);
   });
 
   it("credits a deleted owner without failing", () => {
-    expect(toCard({ ...row, owner: null }).author.name).toBe("Former Prompy creator");
+    assert.equal(toCard({ ...row, owner: null }).author.name, "Former Prompy creator");
   });
 });
 
 describe("keyset pagination", () => {
   it("orders newest and most starred with a stable id tie-break", () => {
-    expect(listingOrder("newest")).toEqual([{ publishedAt: "desc" }, { id: "asc" }]);
-    expect(listingOrder("stars")).toEqual([{ starCount: "desc" }, { id: "asc" }]);
-    expect(listingOrder("stars", true)).toEqual([{ starCount: "asc" }, { id: "desc" }]);
+    assert.deepEqual(listingOrder("newest"), [{ publishedAt: "desc" }, { id: "asc" }]);
+    assert.deepEqual(listingOrder("stars"), [{ starCount: "desc" }, { id: "asc" }]);
+    assert.deepEqual(listingOrder("stars", true), [{ starCount: "asc" }, { id: "desc" }]);
   });
 
   it("selects rows after and before a star cursor", () => {
     const id = row.id;
-    expect(cursorWhere({ sort: "stars", direction: "after", key: 5, id })).toEqual({
+    assert.deepEqual(cursorWhere({ sort: "stars", direction: "after", key: 5, id }), {
       OR: [{ starCount: { lt: 5 } }, { starCount: 5, id: { gt: id } }],
     });
-    expect(cursorWhere({ sort: "stars", direction: "before", key: 5, id })).toEqual({
+    assert.deepEqual(cursorWhere({ sort: "stars", direction: "before", key: 5, id }), {
       OR: [{ starCount: { gt: 5 } }, { starCount: 5, id: { lt: id } }],
     });
   });
 
   it("selects rows after a date cursor", () => {
     const key = "2026-12-10T09:00:00.000Z";
-    expect(cursorWhere({ sort: "newest", direction: "after", key, id: row.id })).toEqual({
+    assert.deepEqual(cursorWhere({ sort: "newest", direction: "after", key, id: row.id }), {
       OR: [
         { publishedAt: { lt: new Date(key) } },
         { publishedAt: new Date(key), id: { gt: row.id } },
@@ -113,11 +114,11 @@ describe("keyset pagination", () => {
 
 describe("filters", () => {
   it("adds nothing without filters", () => {
-    expect(filtersWhere({})).toEqual([]);
+    assert.deepEqual(filtersWhere({}), []);
   });
 
   it("limits AI tool filters to ai_tool tags", () => {
-    expect(filtersWhere({ tool: "chatgpt" })).toEqual([
+    assert.deepEqual(filtersWhere({ tool: "chatgpt" }), [
       {
         publishedRevision: {
           is: { AND: [{ tags: { some: { tag: { slug: "chatgpt", kind: "ai_tool" } } } }] },

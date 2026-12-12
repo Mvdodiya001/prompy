@@ -1,97 +1,78 @@
 // Needs a migrated database seeded with: npm run db:seed -- --samples --owner=<email>
+import assert from "node:assert/strict";
+import { after, describe, it } from "node:test";
 import { config } from "dotenv";
-import { describe, expect, it } from "vitest";
 
 config({ path: ".env.local", quiet: true });
 config({ quiet: true });
 process.env.SHOW_SAMPLE_CONTENT = "true";
 
+const { db } = await import("@/lib/db");
 const { listFilterOptions, listHubs, listPublicPrompts } = await import("@/lib/server/discovery");
 const { parseBrowseParams } = await import("@/lib/discovery/query");
 
 const query = (search = "") => parseBrowseParams(new URLSearchParams(search));
+const withCursor = (sort: string, cursor: string) =>
+  query(`sort=${sort}&cursor=${cursor}`);
+
+after(() => db.$disconnect());
 
 describe("discovery against the database", () => {
   it("lists hubs with counts", async () => {
     const hubs = await listHubs();
-    expect(hubs.length).toBeGreaterThanOrEqual(8);
-    expect(hubs.reduce((sum, hub) => sum + hub.promptCount, 0)).toBeGreaterThan(0);
+    assert.ok(hubs.length >= 8);
+    assert.ok(hubs.reduce((sum, hub) => sum + hub.promptCount, 0) > 0);
   });
 
   it("never returns prompt text or locked previews, even for paid prompts", async () => {
     const page = await listPublicPrompts(query("access=paid"));
-    expect(page.prompts.length).toBeGreaterThan(0);
+    assert.ok(page.prompts.length > 0);
     const json = JSON.stringify(page);
-    expect(json).not.toContain("full text is not part of the demo catalog");
-    expect(json).not.toContain("reserved for entitled buyers");
+    assert.ok(!json.includes("full text is not part of the demo catalog"));
+    assert.ok(!json.includes("reserved for entitled buyers"));
     for (const prompt of page.prompts) {
-      expect(prompt.access).toBe("paid");
-      expect(prompt.priceMinor).toBeGreaterThan(0);
+      assert.equal(prompt.access, "paid");
+      assert.ok((prompt.priceMinor ?? 0) > 0);
     }
   });
 
-  it("pages forward and back through both sorts without gaps or repeats", async () => {
-    for (const sort of ["newest", "stars"] as const) {
-      const all = await listPublicPrompts(query(`sort=${sort}`), 100);
-      const ids: string[] = [];
-      let cursor: string | null = null;
-      let guard = 0;
-      do {
-        const page = await listPublicPrompts(
-          parseBrowseParams(new URLSearchParams(`sort=${sort}${cursor ? `&cursor=${cursor}` : ""}`)),
-          3,
-        );
-        ids.push(...page.prompts.map((p) => p.id));
-        cursor = page.nextCursor;
-      } while (cursor && ++guard < 20);
-      expect(ids).toEqual(all.prompts.map((p) => p.id));
+  for (const sort of ["newest", "stars"]) {
+    it(`pages forward and back through "${sort}" without gaps or repeats`, async () => {
+      const all = (await listPublicPrompts(query(`sort=${sort}`), 100)).prompts.map((p) => p.id);
 
-      // Walk back from the last page.
-      const back: string[] = [];
-      let prev: string | null = null;
-      const last = await listPublicPrompts(
-        parseBrowseParams(new URLSearchParams(`sort=${sort}`)),
-        3,
-      );
-      let current = last;
-      let walked = [...current.prompts.map((p) => p.id)];
-      // go to the last page first
-      let next = current.nextCursor;
-      while (next) {
-        current = await listPublicPrompts(
-          parseBrowseParams(new URLSearchParams(`sort=${sort}&cursor=${next}`)),
-          3,
-        );
-        next = current.nextCursor;
+      const forward: string[] = [];
+      let page = await listPublicPrompts(query(`sort=${sort}`), 3);
+      forward.push(...page.prompts.map((p) => p.id));
+      while (page.nextCursor) {
+        page = await listPublicPrompts(withCursor(sort, page.nextCursor), 3);
+        forward.push(...page.prompts.map((p) => p.id));
       }
-      back.unshift(...current.prompts.map((p) => p.id));
-      prev = current.prevCursor;
-      while (prev) {
-        current = await listPublicPrompts(
-          parseBrowseParams(new URLSearchParams(`sort=${sort}&cursor=${prev}`)),
-          3,
-        );
-        back.unshift(...current.prompts.map((p) => p.id));
-        prev = current.prevCursor;
+      assert.deepEqual(forward, all);
+
+      // `page` is now the last page: walk back to the first.
+      const backward = page.prompts.map((p) => p.id);
+      while (page.prevCursor) {
+        page = await listPublicPrompts(withCursor(sort, page.prevCursor), 3);
+        backward.unshift(...page.prompts.map((p) => p.id));
       }
-      expect(back).toEqual(ids);
-      expect(walked.length).toBeGreaterThan(0);
-    }
-  });
+      assert.deepEqual(backward, all);
+    });
+  }
 
   it("filters by hub, type, tool and keyword", async () => {
     const hub = await listPublicPrompts(query("hub=students"));
-    expect(hub.total).toBe(2);
-    expect(hub.prompts.every((p) => p.hub?.slug === "students")).toBe(true);
-    expect((await listPublicPrompts(query("type=workflow"))).prompts.map((p) => p.type)).toEqual(["workflow"]);
-    expect((await listPublicPrompts(query("tool=cursor"))).total).toBe(1);
-    expect((await listPublicPrompts(query("q=reconciliation"))).total).toBeGreaterThan(0);
-    expect((await listPublicPrompts(query("q=zzzznothing"))).total).toBe(0);
+    assert.equal(hub.total, 2);
+    assert.ok(hub.prompts.every((p) => p.hub?.slug === "students"));
+    const workflows = await listPublicPrompts(query("type=workflow"));
+    assert.deepEqual(workflows.prompts.map((p) => p.type), ["workflow"]);
+    assert.equal((await listPublicPrompts(query("tool=cursor"))).total, 1);
+    assert.ok((await listPublicPrompts(query("q=reconciliation"))).total > 0);
+    assert.equal((await listPublicPrompts(query("q=zzzznothing"))).total, 0);
   });
 
   it("offers filter options that published prompts use", async () => {
     const options = await listFilterOptions();
-    expect(options.aiTools.map((t) => t.slug)).toContain("chatgpt");
-    expect(options.languages).toContain("en");
+    assert.ok(options.aiTools.some((tool) => tool.slug === "chatgpt"));
+    assert.ok(options.languages.includes("en"));
   });
 });

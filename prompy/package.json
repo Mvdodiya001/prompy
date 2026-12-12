@@ -7,8 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:db": "vitest run --config vitest.integration.config.mts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./tests/support/register.mjs --test \"tests/unit/**/*.test.ts\"",
+    "test:db": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./tests/support/register.mjs --test \"tests/integration/**/*.test.ts\"",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate:create": "prisma migrate dev --create-only",
@@ -46,8 +46,7 @@
     "postcss": "^8.5.0",
     "prisma": "^7.10.1",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.9.0",
-    "vitest": "^4.1.12"
+    "typescript": "^5.9.0"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,

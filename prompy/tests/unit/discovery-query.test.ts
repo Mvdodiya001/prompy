@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import {
   browseHref,
   decodeCursor,
@@ -9,6 +10,8 @@ import {
 } from "@/lib/discovery/query";
 
 const id = "0193b6a0-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
+const token = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
 
 describe("cursor encoding", () => {
   it("round-trips newest and star cursors in both directions", () => {
@@ -19,27 +22,28 @@ describe("cursor encoding", () => {
       { sort: "stars", direction: "before", key: 0, id },
     ];
     for (const cursor of cursors) {
-      const token = encodeCursor(cursor);
-      expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
-      expect(decodeCursor(token)).toEqual(cursor);
+      const encoded = encodeCursor(cursor);
+      assert.match(encoded, /^[A-Za-z0-9_-]+$/);
+      assert.deepEqual(decodeCursor(encoded), cursor);
     }
   });
 
-  it.each([
+  const rejected: [string, string | undefined][] = [
     ["missing", undefined],
     ["not base64", "!!!"],
-    ["not JSON", btoa("hello")],
-    ["wrong shape", btoa(JSON.stringify({ a: 1 }))],
-    ["bad sort", btoa(JSON.stringify(["x", "a", 1, id]))],
-    ["bad id", btoa(JSON.stringify(["s", "a", 1, "1; drop table"]))],
-    ["negative stars", btoa(JSON.stringify(["s", "a", -1, id]))],
-    ["fractional stars", btoa(JSON.stringify(["s", "a", 1.5, id]))],
-    ["bad date", btoa(JSON.stringify(["n", "a", "yesterday", id]))],
-    ["star key on newest", btoa(JSON.stringify(["n", "a", 3, id]))],
+    ["not JSON", Buffer.from("hello").toString("base64url")],
+    ["wrong shape", token({ a: 1 })],
+    ["bad sort", token(["x", "a", 1, id])],
+    ["bad id", token(["s", "a", 1, "1; drop table"])],
+    ["negative stars", token(["s", "a", -1, id])],
+    ["fractional stars", token(["s", "a", 1.5, id])],
+    ["bad date", token(["n", "a", "yesterday", id])],
+    ["star key on newest", token(["n", "a", 3, id])],
     ["too long", "a".repeat(201)],
-  ])("rejects a %s cursor", (_label, token) => {
-    expect(decodeCursor(token?.replace(/=+$/, ""))).toBeNull();
-  });
+  ];
+  for (const [label, value] of rejected) {
+    it(`rejects a ${label} cursor`, () => assert.equal(decodeCursor(value), null));
+  }
 });
 
 describe("parseBrowseParams", () => {
@@ -54,7 +58,7 @@ describe("parseBrowseParams", () => {
       language: "en",
       sort: "stars",
     });
-    expect(query).toEqual({
+    assert.deepEqual(query, {
       filters: {
         q: "exam notes",
         hub: "students",
@@ -71,32 +75,35 @@ describe("parseBrowseParams", () => {
 
   it("drops unknown or malformed values instead of failing", () => {
     const query = parseBrowseParams(
-      new URLSearchParams("hub=Not A Slug&type=video&access=gratis&sort=random&language=12&tag=a--b"),
+      new URLSearchParams(
+        "hub=Not A Slug&type=video&access=gratis&sort=random&language=12&tag=a--b",
+      ),
     );
-    expect(query).toEqual({ filters: {}, sort: "newest", cursor: null });
+    assert.deepEqual(query, { filters: {}, sort: "newest", cursor: null });
   });
 
   it("ignores repeated parameters and caps the search length", () => {
     const query = parseBrowseParams({ hub: ["a", "b"], q: "x".repeat(500) });
-    expect(query.filters.hub).toBeUndefined();
-    expect(query.filters.q).toHaveLength(MAX_QUERY_LENGTH);
+    assert.equal(query.filters.hub, undefined);
+    assert.equal(query.filters.q?.length, MAX_QUERY_LENGTH);
   });
 
   it("discards a cursor made for a different sort", () => {
-    const token = encodeCursor({ sort: "stars", direction: "after", key: 3, id });
-    expect(parseBrowseParams({ cursor: token }).cursor).toBeNull();
-    expect(parseBrowseParams({ cursor: token, sort: "stars" }).cursor).not.toBeNull();
+    const encoded = encodeCursor({ sort: "stars", direction: "after", key: 3, id });
+    assert.equal(parseBrowseParams({ cursor: encoded }).cursor, null);
+    assert.notEqual(parseBrowseParams({ cursor: encoded, sort: "stars" }).cursor, null);
   });
 });
 
 describe("browseHref", () => {
   it("keeps filters, leaves out the default sort and empty values", () => {
     const query = { filters: { hub: "work", q: "notes" }, sort: "newest" as const };
-    expect(browseHref("/explore", query)).toBe("/explore?hub=work&q=notes");
-    expect(browseHref("/explore", query, { hub: undefined, cursor: "abc" })).toBe(
+    assert.equal(browseHref("/explore", query), "/explore?hub=work&q=notes");
+    assert.equal(
+      browseHref("/explore", query, { hub: undefined, cursor: "abc" }),
       "/explore?q=notes&cursor=abc",
     );
-    expect(browseHref("/explore", { filters: {}, sort: "stars" })).toBe("/explore?sort=stars");
-    expect(browseHref("/explore", { filters: {}, sort: "newest" })).toBe("/explore");
+    assert.equal(browseHref("/explore", { filters: {}, sort: "stars" }), "/explore?sort=stars");
+    assert.equal(browseHref("/explore", { filters: {}, sort: "newest" }), "/explore");
   });
 });
