@@ -15,6 +15,7 @@ import { catalog, getHub } from "@/lib/catalog";
 import { useDemo } from "@/components/providers/demo-provider";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PromptCard } from "@/components/prompt-card";
+import { catalogCard } from "@/lib/discovery/catalog-cards";
 
 type Tab = "private" | "starred" | "purchased" | "drafts" | "published";
 const tabs: { id: Tab; label: string }[] = [
@@ -146,7 +147,7 @@ export function LibraryPage({ initialTab }: { initialTab: Tab }) {
             starredPrompts.length ? (
               <div className="prompt-grid library-grid">
                 {starredPrompts.map((item) => (
-                  <PromptCard key={item.id} prompt={item} />
+                  <PromptCard key={item.id} prompt={catalogCard(item)} />
                 ))}
               </div>
             ) : (

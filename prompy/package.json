@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "vitest run --config vitest.integration.config.mts",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate:create": "prisma migrate dev --create-only",
@@ -14,6 +16,7 @@
     "db:migrate:status": "prisma migrate status",
     "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script",
     "db:studio": "prisma studio",
+    "db:seed": "node --no-warnings=ExperimentalWarning scripts/seed.mjs",
     "auth:set-role": "node scripts/set-role.mjs"
   },
   "dependencies": {
@@ -43,7 +46,8 @@
     "postcss": "^8.5.0",
     "prisma": "^7.10.1",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^4.1.12"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
