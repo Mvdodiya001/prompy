@@ -1,6 +1,6 @@
 # Backend handoff contract
 
-This document names the data and authorization boundaries expected by the Prompy frontend. The current browser local flows are demos. Browse pages (`/explore`, `/hubs`, `/skills`, `/workflows` and the home page) now read the database through `lib/server/discovery.ts`, and the prompt details page (`/prompt/:slug`, `GET /api/prompts/:slug`) reads it through `lib/server/prompt-detail.ts`. The backend should still replace the rest of `lib/catalog.ts` and `components/providers/demo-provider.tsx` behind typed server data access functions; keep presentational components focused on rendering.
+This document names the data and authorization boundaries expected by the Prompy frontend. The current browser local flows are demos. Browse pages (`/explore`, `/hubs`, `/tags`, `/skills`, `/workflows` and the home page) now read the database through `lib/server/discovery.ts`, and the prompt details page (`/prompt/:slug`, `GET /api/prompts/:slug`) reads it through `lib/server/prompt-detail.ts`. The backend should still replace the rest of `lib/catalog.ts` and `components/providers/demo-provider.tsx` behind typed server data access functions; keep presentational components focused on rendering. Hubs and tags are managed from a separate admin website that writes to the database directly; the rules it must follow are in `docs/taxonomy-admin.md`.
 
 ## Resource model
 
