@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, LockKeyhole, Star } from "lucide-react";
 import type { PromptCardData } from "@/lib/discovery/types";
 import { formatPrice } from "@/lib/config";
+import { tagHref } from "@/lib/discovery/query";
 
 const FALLBACK_IMAGE = "/images/categories.webp";
 
@@ -60,11 +61,13 @@ export function PromptCard({ prompt }: { prompt: PromptCardData }) {
           <h3>{prompt.title}</h3>
         </Link>
         <p>{prompt.summary}</p>
-        <div className="card-tags">
+        <ul className="card-tags" aria-label="Tags">
           {prompt.tags.slice(0, 2).map((tag) => (
-            <span key={tag}>#{tag}</span>
+            <li key={tag.slug}>
+              <Link href={tagHref(tag.slug)}>#{tag.name}</Link>
+            </li>
           ))}
-        </div>
+        </ul>
         <div className="card-end">
           {author.href ? (
             <Link href={author.href} className="card-author">
