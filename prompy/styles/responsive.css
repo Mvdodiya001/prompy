@@ -218,3 +218,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 760px) {
+  .detail-panels .panel-top {
+    flex-direction: column;
+  }
+  .panel-actions {
+    justify-content: flex-start;
+  }
+  .browser-view iframe {
+    height: 360px;
+  }
+}
