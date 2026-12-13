@@ -19,11 +19,26 @@ export function makePromptSlug(title: string, suffix: string): string {
   return slug;
 }
 
-/** A tag as shown (trimmed, single spaces) and as stored (slug). */
+/** Short stable hash (FNV-1a, 32 bit) as 8 hex digits. Not for security. */
+function shortHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of text) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+/**
+ * A tag as shown (trimmed, single spaces) and as stored (slug). Names with no
+ * Latin letters or digits (for example Hindi) get a stable `u-<hash>` slug, so
+ * the same name always maps to the same tag and is never silently dropped.
+ */
 export function normaliseTag(raw: string): { name: string; slug: string } | null {
-  const name = raw.trim().replace(/\s+/g, " ").replace(/^#+/, "");
-  const slug = slugify(name);
-  return name && slug ? { name, slug } : null;
+  const name = raw.trim().replace(/\s+/g, " ").replace(/^#+/, "").trim();
+  if (!name) return null;
+  const slug = slugify(name) || `u-${shortHash(name.normalize("NFC").toLowerCase())}`;
+  return { name, slug };
 }
 
 /** Normalises a list of tags: removes blanks and duplicates (by slug), keeps order. */

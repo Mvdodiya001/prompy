@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveDraft } from "@/lib/drafts/client";
-import type { DraftFields } from "@/lib/drafts/types";
+import type { DraftFields, DraftRecord } from "@/lib/drafts/types";
 import { parseDraft, type FieldErrors } from "@/lib/drafts/validation";
 
 export type SaveState =
   | { kind: "idle" }
   | { kind: "saving" }
   | { kind: "saved"; at: Date | null }
-  | { kind: "invalid" }
+  | { kind: "invalid"; message: string }
   | { kind: "error"; message: string };
 
 const AUTOSAVE_DELAY_MS = 2000;
@@ -17,8 +17,12 @@ const AUTOSAVE_DELAY_MS = 2000;
 /**
  * Form state, validation and saving for the editor. Saves are serialised:
  * edits made while a save is running are saved right after it finishes.
+ * `onSaved` is told about every successful save (to keep the drafts list current).
  */
-export function useDraftEditor(initial: { id: string | null; fields: DraftFields }) {
+export function useDraftEditor(
+  initial: { id: string | null; fields: DraftFields },
+  onSaved: (draft: DraftRecord) => void,
+) {
   const [fields, setFields] = useState(initial.fields);
   const [draftId, setDraftId] = useState(initial.id);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -33,22 +37,27 @@ export function useDraftEditor(initial: { id: string | null; fields: DraftFields
   const savedVersion = useRef(0);
   const inFlight = useRef(false);
   const queued = useRef(false);
+  const mounted = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
 
-  const save = useCallback(async (manual: boolean): Promise<void> => {
+  /** Saves now. Resolves true when everything typed so far is saved. */
+  const save = useCallback(async (manual: boolean): Promise<boolean> => {
     clearTimeout(timer.current);
     if (inFlight.current) {
       queued.current = true;
-      return;
+      return false;
     }
     const version = editVersion.current;
-    if (!manual && version === savedVersion.current) return;
+    if (version === savedVersion.current && (idRef.current || !manual)) return true;
 
     const parsed = parseDraft(fieldsRef.current);
     if (!parsed.ok) {
+      // Highlight fields only for an explicit save; autosave just says what is missing.
       if (manual) setErrors(parsed.errors);
-      setState({ kind: "invalid" });
-      return;
+      setState({ kind: "invalid", message: Object.values(parsed.errors)[0] ?? "Check the form." });
+      return false;
     }
     setErrors({});
     inFlight.current = true;
@@ -56,6 +65,10 @@ export function useDraftEditor(initial: { id: string | null; fields: DraftFields
 
     const result = await saveDraft(idRef.current, fieldsRef.current);
     inFlight.current = false;
+
+    // This editor was replaced (another draft was opened) while the save ran.
+    // Let the request finish, but leave the page's URL and state alone.
+    if (!mounted.current) return result.ok;
 
     if (result.ok) {
       if (!idRef.current) {
@@ -66,6 +79,7 @@ export function useDraftEditor(initial: { id: string | null; fields: DraftFields
       savedVersion.current = version;
       setDirty(editVersion.current !== savedVersion.current);
       setState({ kind: "saved", at: new Date() });
+      onSavedRef.current(result.draft);
     } else {
       if (result.errors) setErrors(result.errors);
       setState({ kind: "error", message: result.message });
@@ -74,6 +88,7 @@ export function useDraftEditor(initial: { id: string | null; fields: DraftFields
       queued.current = false;
       void save(false);
     }
+    return result.ok && editVersion.current === savedVersion.current;
   }, []);
 
   const update = useCallback(
@@ -93,7 +108,7 @@ export function useDraftEditor(initial: { id: string | null; fields: DraftFields
     [save],
   );
 
-  // Warn before leaving with changes that are not saved yet.
+  // Warn before leaving the page with changes that are not saved yet.
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -101,7 +116,13 @@ export function useDraftEditor(initial: { id: string | null; fields: DraftFields
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
 
   return { fields, errors, state, dirty, draftId, update, saveNow: () => save(true) };
 }

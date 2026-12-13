@@ -88,10 +88,16 @@ export function parseDraft(input: unknown): ParseResult {
     errors.aiTools = `Pick at most ${LIMITS.aiTools} AI tools.`;
   }
 
+  const duplicate = tags.find((tag) => aiTools.some((tool) => tool.slug === tag.slug));
+  if (duplicate) {
+    errors.aiTools = `"${duplicate.name}" is in both Tags and Works with. Keep it in one.`;
+  }
+
   const access: Access = raw.access === "paid" ? "paid" : "free";
   let priceMinor: number | null = null;
   if (access === "paid") {
-    priceMinor = rupeesToMinor(String(raw.price ?? ""), LIMITS.priceRupeesMax);
+    const typed = typeof raw.price === "string" || typeof raw.price === "number" ? String(raw.price) : "";
+    priceMinor = rupeesToMinor(typed, LIMITS.priceRupeesMax);
     if (priceMinor === null) {
       errors.price = `Enter a whole-rupee price from 1 to ${LIMITS.priceRupeesMax.toLocaleString("en-IN")}.`;
     }

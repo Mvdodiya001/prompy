@@ -7,6 +7,7 @@ export function Field({
   hint,
   error,
   group,
+  labelId,
   children,
 }: {
   label: string;
@@ -15,12 +16,14 @@ export function Field({
   error?: string;
   /** Use a plain group instead of a <label>, for controls with several buttons. */
   group?: boolean;
+  /** id for the visible label text, so a control inside a group can point at it. */
+  labelId?: string;
   children: ReactNode;
 }) {
   const Wrapper = group ? "div" : "label";
   return (
-    <Wrapper className={group ? "field-group" : undefined} role={group ? "group" : undefined} aria-label={group ? label : undefined}>
-      <span className="field-label">
+    <Wrapper className={group ? "field-group" : undefined} role={group ? "group" : undefined} aria-labelledby={group ? labelId : undefined}>
+      <span className="field-label" id={labelId}>
         {label}
         {required && <span aria-hidden="true"> *</span>}
         {hint && <span className="field-hint"> · {hint}</span>}

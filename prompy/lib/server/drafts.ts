@@ -12,6 +12,8 @@ import {
 } from "@/lib/drafts/text";
 import type { DraftRecord, DraftSummary } from "@/lib/drafts/types";
 import type { DraftValues } from "@/lib/drafts/validation";
+import { publicPromptWhere } from "@/lib/discovery/listing";
+import { serverEnv } from "./env";
 import { HttpError } from "./http-error";
 
 /**
@@ -30,31 +32,36 @@ const notFound = () => new HttpError(404, "Draft not found.");
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
-export async function createDraft(ownerId: string, values: DraftValues): Promise<DraftRecord> {
-  const held = await db.prompt.count({
-    where: { ownerId, status: { in: [...EDITABLE_STATUSES] } },
-  });
-  if (held >= LIMITS.draftsPerUser) {
-    throw new HttpError(409, `You can keep up to ${LIMITS.draftsPerUser} drafts. Delete one first.`);
-  }
+export async function createDraft(
+  ownerId: string,
+  values: DraftValues,
+  quota: number = LIMITS.draftsPerUser,
+): Promise<DraftRecord> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const slug = makePromptSlug(values.title, randomBytes(3).toString("hex"));
     try {
-      const id = await db.$transaction(async (tx) => {
+      // One transaction: the quota check, the insert and the read-back, so a
+      // failure anywhere leaves nothing behind for the editor to duplicate.
+      return await db.$transaction(async (tx) => {
+        // Serialise creations per owner so two requests cannot both pass the quota check.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ownerId}))`;
+        const held = await tx.prompt.count({
+          where: { ownerId, status: { in: [...EDITABLE_STATUSES] } },
+        });
+        if (held >= quota) {
+          throw new HttpError(409, `You can keep up to ${quota} drafts. Delete one first.`);
+        }
         const prompt = await tx.prompt.create({
           data: {
             slug,
             ownerId,
-            revisions: {
-              create: { version: 1, authorId: ownerId, title: values.title },
-            },
+            revisions: { create: { version: 1, authorId: ownerId, title: values.title } },
           },
           select: { id: true, revisions: { select: { id: true } } },
         });
         await applyValues(tx, prompt.id, prompt.revisions[0]!.id, values);
-        return prompt.id;
+        return readOwned(tx, ownerId, prompt.id);
       });
-      return await readOwned(ownerId, id);
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
     }
@@ -68,19 +75,19 @@ export async function updateDraft(
   values: DraftValues,
 ): Promise<DraftRecord> {
   if (!UUID.test(promptId)) throw notFound();
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const target = await findEditable(tx, ownerId, promptId);
     await applyValues(tx, target.promptId, target.revisionId, values);
+    return readOwned(tx, ownerId, promptId);
   });
-  return readOwned(ownerId, promptId);
 }
 
 export async function getOwnDraft(ownerId: string, promptId: string): Promise<DraftRecord> {
   if (!UUID.test(promptId)) throw notFound();
-  return readOwned(ownerId, promptId);
+  return readOwned(db, ownerId, promptId);
 }
 
-export async function listOwnDrafts(ownerId: string, limit = 50): Promise<DraftSummary[]> {
+export async function listOwnDrafts(ownerId: string, limit: number = LIMITS.draftsPerUser): Promise<DraftSummary[]> {
   const prompts = await db.prompt.findMany({
     where: { ownerId, status: { in: [...EDITABLE_STATUSES] } },
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
@@ -105,15 +112,29 @@ export async function listOwnDrafts(ownerId: string, limit = 50): Promise<DraftS
   }));
 }
 
-/** Suggestions for the editor: hubs, AI tools and topic tags already in use. */
-export async function listEditorOptions() {
+/**
+ * Suggestions for the editor: hubs, plus tags that are already public (used by
+ * a published prompt visible to everyone) or that the caller's own drafts use.
+ * Tags that only other people's drafts use are never offered.
+ */
+export async function listEditorOptions(ownerId: string) {
   const [hubs, tags] = await Promise.all([
     db.hub.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { slug: true, name: true },
     }),
-    db.tag.findMany({ orderBy: { name: "asc" }, select: { name: true, kind: true }, take: 500 }),
+    db.tag.findMany({
+      where: {
+        OR: [
+          { revisions: { some: { revision: { publishedFor: { is: publicPromptWhere(serverEnv.showSampleContent) } } } } },
+          { revisions: { some: { revision: { prompt: { ownerId } } } } },
+        ],
+      },
+      orderBy: { name: "asc" },
+      select: { name: true, kind: true },
+      take: 500,
+    }),
   ]);
   return {
     hubs,
@@ -217,7 +238,9 @@ async function applyValues(tx: Tx, promptId: string, revisionId: string, values:
 
 /**
  * Tags are shared rows keyed by slug. Missing ones are created (topic or AI
- * tool); an existing tag is reused whatever its kind, since slugs are unique.
+ * tool). An existing tag is reused only if it is the same kind of thing: a name
+ * already used as an AI tool cannot be reused as a topic, or the other way
+ * round, so nothing is silently moved or dropped.
  */
 async function replaceTags(tx: Tx, revisionId: string, values: DraftValues) {
   const wanted = [
@@ -232,16 +255,27 @@ async function replaceTags(tx: Tx, revisionId: string, values: DraftValues) {
   });
   const rows = await tx.tag.findMany({
     where: { slug: { in: wanted.map((tag) => tag.slug) } },
-    select: { id: true },
+    select: { id: true, slug: true, kind: true },
   });
+  const bySlug = new Map(rows.map((row) => [row.slug, row]));
+  for (const tag of wanted) {
+    const existing = bySlug.get(tag.slug);
+    if (!existing) throw new HttpError(500, "Could not save the tags. Try again.");
+    if ((existing.kind === "ai_tool") !== (tag.kind === "ai_tool")) {
+      const usedAs = existing.kind === "ai_tool" ? "an AI tool" : "a topic tag";
+      const wantedAs = tag.kind === "ai_tool" ? "Works with" : "Tags";
+      throw new HttpError(400, `"${tag.name}" is already used as ${usedAs}. Remove it from ${wantedAs} or rename it.`);
+    }
+  }
   await tx.revisionTag.createMany({
     data: rows.map((row) => ({ revisionId, tagId: row.id })),
     skipDuplicates: true,
   });
 }
 
-async function readOwned(ownerId: string, promptId: string): Promise<DraftRecord> {
-  const prompt = await db.prompt.findFirst({
+/** Reads a draft with the given client, so a transaction can read what it just wrote. */
+async function readOwned(client: Tx | typeof db, ownerId: string, promptId: string): Promise<DraftRecord> {
+  const prompt = await client.prompt.findFirst({
     where: { id: promptId, ownerId },
     select: {
       id: true,

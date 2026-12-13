@@ -38,6 +38,20 @@ describe("tags", () => {
   });
 });
 
+describe("non-Latin tags", () => {
+  it("keeps them, with a stable database-valid slug", () => {
+    const first = normaliseTags(["गणित"]);
+    assert.equal(first.length, 1);
+    assert.equal(first[0]!.name, "गणित");
+    assert.match(first[0]!.slug, SLUG);
+    assert.deepEqual(normaliseTags(["गणित", " गणित "]), first);
+    assert.notEqual(normaliseTags(["विज्ञान"])[0]!.slug, first[0]!.slug);
+  });
+  it("still drops blank tags", () => {
+    assert.deepEqual(normaliseTags(["", "  ", "#"]), []);
+  });
+});
+
 describe("placeholders", () => {
   it("finds each {name} once, in order", () => {
     assert.deepEqual(detectPlaceholders("Hi {name}, about {topic}. {name} again {1bad} {ok_1}"), [

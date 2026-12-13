@@ -16,7 +16,7 @@ function status(state: SaveState, dirty: boolean) {
         tone: dirty ? "" : "success-text",
       };
     case "invalid":
-      return { icon: <AlertTriangle size={16} aria-hidden="true" />, text: "Not saved yet. Fix the highlighted fields.", tone: "form-error" };
+      return { icon: <AlertTriangle size={16} aria-hidden="true" />, text: `Not saved yet. ${state.message}`, tone: "form-error" };
     case "error":
       return { icon: <AlertTriangle size={16} aria-hidden="true" />, text: state.message, tone: "form-error" };
     default:

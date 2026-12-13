@@ -75,4 +75,16 @@ describe("parseDraft", () => {
     assert.deepEqual(values.tags, []);
     assert.deepEqual(values.aiTools, [{ name: "Claude", slug: "claude" }]);
   });
+
+  it("answers an object or null price with a price error instead of throwing", () => {
+    for (const price of [{ toString: null }, { a: 1 }, null, [1], true]) {
+      assert.ok(errors({ title: "t", access: "paid", price }).price);
+    }
+    assert.equal(ok({ title: "t", access: "paid", price: 250 }).priceMinor, 25000);
+  });
+
+  it("refuses the same name in tags and AI tools", () => {
+    assert.ok(errors({ title: "t", tags: ["ChatGPT"], aiTools: ["chatgpt"] }).aiTools);
+    ok({ title: "t", tags: ["study"], aiTools: ["ChatGPT"] });
+  });
 });

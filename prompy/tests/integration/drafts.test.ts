@@ -10,7 +10,7 @@ config({ quiet: true });
 process.env.SHOW_SAMPLE_CONTENT = "true";
 
 const { db } = await import("@/lib/db");
-const { createDraft, getOwnDraft, listOwnDrafts, updateDraft } = await import("@/lib/server/drafts");
+const { createDraft, getOwnDraft, listEditorOptions, listOwnDrafts, updateDraft } = await import("@/lib/server/drafts");
 const { listPublicPrompts } = await import("@/lib/server/discovery");
 const { parseDraft } = await import("@/lib/drafts/validation");
 const { parseBrowseParams } = await import("@/lib/discovery/query");
@@ -36,7 +36,7 @@ before(async () => {
 
 after(async () => {
   await db.prompt.deleteMany({ where: { ownerId: { in: [owner, other] } } });
-  await db.tag.deleteMany({ where: { slug: { startsWith: tagPrefix } } });
+  await db.tag.deleteMany({ where: { OR: [{ slug: { startsWith: tagPrefix } }, { name: "गणित", revisions: { none: {} } }] } });
   await db.$executeRaw`DELETE FROM "user" WHERE id IN (${owner}, ${other})`;
   await db.$disconnect();
 });
@@ -121,5 +121,57 @@ describe("drafts against the database", () => {
     assert.equal(await status(updateDraft(owner, id, draft({ hub: "no-such-hub" }))), 400);
     await db.$executeRaw`UPDATE prompt_revision SET state = 'submitted', submitted_at = now() WHERE prompt_id = ${id}::uuid`;
     assert.equal(await status(updateDraft(owner, id, draft({ title: "Edited after submit" }))), 409);
+  });
+
+  it("offers other people's tags only once they are public, never their private ones", async () => {
+    const secret = `${tagPrefix}-private-orchid`;
+    await createDraft(other, draft({ title: `Other ${run}`, tags: [secret] }));
+    const mine = await listEditorOptions(owner);
+    const theirs = await listEditorOptions(other);
+    assert.ok(!mine.topics.includes(secret), "owner must not see another user's draft tag");
+    assert.ok(theirs.topics.includes(secret), "the author sees their own tag");
+    assert.ok(mine.topics.length > 0 || mine.aiTools.length > 0, "public tags are still offered");
+  });
+
+  it("will not reuse a tag name as both a topic and an AI tool", async () => {
+    const name = `${tagPrefix}-kindclash`;
+    const first = await createDraft(owner, draft({ title: `Kind ${run}`, aiTools: [name] }));
+    assert.equal(await status(createDraft(owner, draft({ title: `Kind two ${run}`, tags: [name] }))), 400);
+    assert.deepEqual((await getOwnDraft(owner, first.id)).fields.aiTools, [name]);
+  });
+
+  it("keeps non-Latin tags", async () => {
+    const created = await createDraft(owner, draft({ title: `Hindi ${run}`, tags: ["गणित"] }));
+    assert.deepEqual(created.fields.tags, ["गणित"]);
+  });
+
+  it("never lets concurrent creates pass the quota", async () => {
+    const racer = `zz-test-racer-${run}`;
+    await db.$executeRaw`INSERT INTO "user" (id, name, email, email_verified) VALUES (${racer}, ${racer}, ${racer + "@example.invalid"}, true)`;
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 6 }, (_, i) => status(createDraft(racer, draft({ title: `Race ${i} ${run}` }), 3))),
+      );
+      assert.equal(results.filter((code) => code === 0).length, 3);
+      assert.equal(results.filter((code) => code === 409).length, 3);
+      assert.equal(await db.prompt.count({ where: { ownerId: racer } }), 3);
+    } finally {
+      await db.prompt.deleteMany({ where: { ownerId: racer } });
+      await db.$executeRaw`DELETE FROM "user" WHERE id = ${racer}`;
+    }
+  });
+
+  it("returns all drafts up to the account limit, not just the first 50", async () => {
+    const many = `zz-test-many-${run}`;
+    await db.$executeRaw`INSERT INTO "user" (id, name, email, email_verified) VALUES (${many}, ${many}, ${many + "@example.invalid"}, true)`;
+    try {
+      for (let i = 0; i < 55; i++) {
+        await db.$executeRaw`INSERT INTO prompt (id, slug, owner_id, updated_at) VALUES (gen_random_uuid(), ${`zz-test-many-${run}-${i}`}, ${many}, now())`;
+      }
+      assert.equal((await listOwnDrafts(many)).length, 55);
+    } finally {
+      await db.prompt.deleteMany({ where: { ownerId: many } });
+      await db.$executeRaw`DELETE FROM "user" WHERE id = ${many}`;
+    }
   });
 });

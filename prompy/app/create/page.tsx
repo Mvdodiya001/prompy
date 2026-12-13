@@ -1,5 +1,4 @@
 import { DraftEditor } from "@/components/create/draft-editor";
-import { DraftsList } from "@/components/create/drafts-list";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EMPTY_DRAFT, type DraftRecord } from "@/lib/drafts/types";
 import { requireSession } from "@/lib/auth/session";
@@ -27,7 +26,7 @@ export default async function CreatePage({
   const userId = session.user.id;
 
   const [options, drafts, draft] = await Promise.all([
-    listEditorOptions(),
+    listEditorOptions(userId),
     listOwnDrafts(userId),
     editId ? loadOwnDraft(userId, editId) : Promise.resolve(null),
   ]);
@@ -57,8 +56,8 @@ export default async function CreatePage({
           // A different draft is a different editor: reset its state.
           key={draft?.id ?? "new"}
           initial={{ id: draft?.id ?? null, fields: draft?.fields ?? EMPTY_DRAFT }}
+          initialDrafts={drafts}
           options={options}
-          aside={<DraftsList drafts={drafts} currentId={draft?.id} />}
         />
       )}
     </main>

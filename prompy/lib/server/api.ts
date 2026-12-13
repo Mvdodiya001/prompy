@@ -3,6 +3,7 @@ import { auth, type AuthSession } from "@/lib/auth/server";
 import { hasPermission, type Permission } from "@/lib/auth/roles";
 import { serverEnv } from "./env";
 import { HttpError } from "./http-error";
+import { readJson } from "./read-json";
 
 const PRIVATE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -16,7 +17,7 @@ export const privateJson = (body: unknown, status = 200) =>
 export const apiError = (status: number, message: string) =>
   privateJson({ error: message }, status);
 
-export { HttpError };
+export { HttpError, readJson };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -73,27 +74,4 @@ export function withAuth<C>(
       return apiError(500, "Something went wrong. Try again.");
     }
   };
-}
-
-/**
- * Reads a JSON request body. Rejects bodies over `maxBytes` before parsing,
- * using the declared length and then the real one.
- */
-export async function readJson(request: Request, maxBytes = 100_000): Promise<unknown> {
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > maxBytes) throw new HttpError(413, "That request is too large.");
-  let text: string;
-  try {
-    text = await request.text();
-  } catch {
-    throw new HttpError(400, "Request body must be JSON.");
-  }
-  if (new TextEncoder().encode(text).length > maxBytes) {
-    throw new HttpError(413, "That request is too large.");
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new HttpError(400, "Request body must be JSON.");
-  }
 }
