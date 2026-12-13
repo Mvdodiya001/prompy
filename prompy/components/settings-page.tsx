@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LockKeyhole, LogOut, UserRound } from "lucide-react";
+import Link from "next/link";
+import { ImageIcon, LockKeyhole, LogOut, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { AvatarPicker } from "@/components/profile/avatar-picker";
+import { checkHandle, HANDLE_COOLDOWN_DAYS } from "@/lib/profiles/handle";
+import { creatorHref } from "@/lib/profiles/links";
+import { formatDate } from "@/lib/profiles/dates";
+import type { OwnProfile } from "@/lib/server/profiles";
 import { authClient } from "@/lib/auth/client";
 import { useDemo } from "@/components/providers/demo-provider";
-
-type Profile = {
-  handle: string;
-  displayName: string;
-  bio: string;
-  official: boolean;
-};
 
 type SessionRow = {
   token: string;
@@ -27,7 +26,7 @@ export function SettingsPage({
   githubEnabled,
 }: {
   email: string;
-  profile: Profile;
+  profile: OwnProfile;
   googleEnabled: boolean;
   githubEnabled: boolean;
 }) {
@@ -36,6 +35,23 @@ export function SettingsPage({
   const { data: current } = authClient.useSession();
   const [displayName, setDisplayName] = useState(initial.displayName);
   const [bio, setBio] = useState(initial.bio);
+  const [handle, setHandle] = useState(initial.handle);
+  const [savedHandle, setSavedHandle] = useState(initial.handle);
+  const [handleLockedUntil, setHandleLockedUntil] = useState(initial.handleLockedUntil);
+  const [saving, setSaving] = useState(false);
+  // The lock is derived from its deadline and ends by itself, without a reload.
+  const [now, setNow] = useState(() => Date.now());
+  const lockEndsAt = handleLockedUntil ? new Date(handleLockedUntil).getTime() : 0;
+  const handleLocked = lockEndsAt > now;
+  useEffect(() => {
+    if (!handleLocked) return;
+    // setTimeout caps at about 24.8 days; a later tick re-arms the timer.
+    const wait = Math.min(lockEndsAt - Date.now() + 50, 2_000_000_000);
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(wait, 0));
+    return () => clearTimeout(timer);
+  }, [handleLocked, lockEndsAt, now]);
+  const handleCheck = checkHandle(handle, { official: initial.official });
+  const handleChanged = handle.trim().toLowerCase() !== savedHandle.toLowerCase();
   const [profileMsg, setProfileMsg] = useState("");
   const [profileErr, setProfileErr] = useState("");
   const [sessions, setSessions] = useState<SessionRow[]>([]);
@@ -56,19 +72,31 @@ export function SettingsPage({
 
   async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
+    // One save at a time, so an older response can never overwrite a newer one.
+    if (saving) return;
     setProfileMsg("");
     setProfileErr("");
-    const response = await fetch("/api/me/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ displayName: displayName.trim(), bio: bio.trim() }),
-    });
-    if (response.ok) setProfileMsg("Profile saved.");
-    else
-      setProfileErr(
-        ((await response.json().catch(() => ({}))) as { error?: string }).error ??
-          "Could not save your profile.",
-      );
+    if (handleChanged && !handleCheck.ok) return setProfileErr(handleCheck.reason);
+    const payload: Record<string, string> = { displayName: displayName.trim(), bio: bio.trim() };
+    if (handleChanged && handleCheck.ok) payload.handle = handleCheck.handle;
+    setSaving(true);
+    try {
+      const response = await fetch("/api/me/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => null);
+      const body = (await response?.json().catch(() => null)) as { profile?: OwnProfile; error?: string } | null;
+      if (response?.ok && body?.profile) {
+        setSavedHandle(body.profile.handle);
+        setHandle(body.profile.handle);
+        setHandleLockedUntil(body.profile.handleLockedUntil);
+        setProfileMsg("Profile saved.");
+        router.refresh();
+      } else setProfileErr(body?.error ?? "Could not save your profile.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function leave() {
@@ -103,10 +131,31 @@ export function SettingsPage({
           <UserRound size={24} />
           <h2>Public profile</h2>
           <p>
-            Shown on prompts you publish. Your handle is /creator/{initial.handle}. Your email is
-            never shown.
+            Shown on prompts you publish and on <Link href={creatorHref(savedHandle)} className="inline-link">your profile</Link>.
+            Your email is never shown.
           </p>
           <form className="auth-form" onSubmit={saveProfile} style={{ marginTop: 0 }}>
+            <label>
+              Username
+              <input
+                value={handle}
+                maxLength={31}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                disabled={handleLocked || saving}
+                aria-describedby="handle-hint"
+                aria-invalid={handleChanged && !handleCheck.ok}
+                onChange={(event) => setHandle(event.target.value)}
+              />
+            </label>
+            <p id="handle-hint" className="field-hint">
+              {handleLocked && handleLockedUntil
+                ? `You can change your username again on ${formatDate(handleLockedUntil, "longDay")}.`
+                : handleChanged && !handleCheck.ok
+                  ? handleCheck.reason
+                  : `Your profile is /creator/${handleCheck.ok ? handleCheck.handle : savedHandle}. You can change it once every ${HANDLE_COOLDOWN_DAYS} days; old links stop working.`}
+            </p>
             <label>
               Display name
               <input
@@ -117,8 +166,8 @@ export function SettingsPage({
               />
             </label>
             <label>
-              Bio
-              <input value={bio} maxLength={280} onChange={(event) => setBio(event.target.value)} />
+              About
+              <textarea value={bio} maxLength={280} rows={4} onChange={(event) => setBio(event.target.value)} />
             </label>
             {profileErr && (
               <p role="alert" className="form-error">
@@ -130,10 +179,16 @@ export function SettingsPage({
                 {profileMsg}
               </p>
             )}
-            <button type="submit" className="button button-dark">
-              Save profile
+            <button type="submit" className="button button-dark" disabled={saving} aria-busy={saving}>
+              {saving ? "Saving…" : "Save profile"}
             </button>
           </form>
+        </section>
+        <section className="form-card">
+          <ImageIcon size={24} />
+          <h2>Avatar</h2>
+          <p>Everyone starts with a generated voxel avatar that stays the same until you change it.</p>
+          <AvatarPicker name={displayName || initial.displayName} initial={initial.avatar} uploadEnabled={initial.uploadEnabled} />
         </section>
         <section className="form-card">
           <LockKeyhole size={24} />

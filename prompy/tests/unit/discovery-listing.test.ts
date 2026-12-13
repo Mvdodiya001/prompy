@@ -29,7 +29,9 @@ const row: CardRow = {
   isSeed: true,
   owner: {
     name: "Account Name",
-    profile: { handle: "maya", displayName: "Maya Shah", isOfficial: false },
+    banned: false,
+    banExpires: null,
+    profile: { handle: "maya", displayName: "Maya Shah", isOfficial: false, avatarSeed: "MayaSeed01", avatarKey: null, avatarVersion: null },
   },
   publishedRevision: {
     title: "Decode a client brief",
@@ -73,13 +75,23 @@ describe("listing privacy", () => {
     ]);
     assert.deepEqual(card.author, {
       handle: "maya",
-      href: null,
+      href: "/creator/maya",
       name: "Maya Shah",
       initials: "MS",
+      avatar: { kind: "generated", src: "/avatars/voxel/MayaSeed01" },
       official: false,
     });
     assert.equal(card.hub?.image, "/images/observatory.webp");
     assert.equal(card.isSample, true);
+  });
+
+  it("links banned creators nowhere until the ban expires", () => {
+    const banned = { ...row, owner: { ...row.owner!, banned: true, banExpires: null } };
+    assert.equal(toCard(banned).author.href, null);
+    const later = new Date(Date.now() + 86_400_000);
+    assert.equal(toCard({ ...row, owner: { ...row.owner!, banned: true, banExpires: later } }).author.href, null);
+    const expired = new Date(Date.now() - 86_400_000);
+    assert.equal(toCard({ ...row, owner: { ...row.owner!, banned: true, banExpires: expired } }).author.href, "/creator/maya");
   });
 
   it("shows no hub for a hidden hub, since its page is gone", () => {

@@ -25,9 +25,11 @@ export function catalogCard(prompt: PublicPrompt): PromptCardData {
     starCount: null,
     author: {
       handle: null,
-      href: `/creator/${creator?.id ?? "prompy-studio"}`,
+      // Sample-catalog creators have no real profile page.
+      href: null,
       name: creator?.name ?? "Prompy Studio",
       initials: creator?.initials ?? "P",
+      avatar: null,
       official: creator?.official ?? false,
     },
     isSample: true,

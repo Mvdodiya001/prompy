@@ -1,4 +1,5 @@
 import type { Access, PromptType, PublicationStatus, Visibility } from "@/lib/domain";
+import type { AvatarView } from "@/lib/profiles/avatar";
 import type { TagLink } from "@/lib/discovery/types";
 
 /** How an example's output is presented. Add a kind here and a renderer in components/prompt-detail/outputs. */
@@ -51,7 +52,11 @@ export type PromptVersion =
 export type DetailAuthor = {
   name: string;
   handle: string | null;
+  /** Profile link, or null for a deleted or banned creator. */
+  href: string | null;
   initials: string;
+  /** Null for a deleted creator. */
+  avatar: AvatarView | null;
   official: boolean;
 };
 

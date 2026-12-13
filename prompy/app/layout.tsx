@@ -17,6 +17,7 @@ import "@/styles/discovery.css";
 import "@/styles/browse.css";
 import "@/styles/detail.css";
 import "@/styles/workspace.css";
+import "@/styles/profile.css";
 import "@/styles/taxonomy.css";
 import "@/styles/library.css";
 import "@/styles/responsive.css";

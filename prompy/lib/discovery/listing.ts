@@ -8,6 +8,8 @@
  *   prompt_revision_body, so locked prompt text cannot reach a listing.
  */
 import type { Prisma } from "@/lib/generated/prisma/client";
+import { avatarView, authorProfileSelect } from "@/lib/profiles/avatar";
+import { authorHref } from "@/lib/profiles/links";
 import { hubImage } from "./hub-art";
 import { initials, type BrowseCursor, type BrowseFilters, type BrowseSort } from "./query";
 import type { PromptCardData } from "./types";
@@ -115,7 +117,9 @@ export const cardSelect = {
   owner: {
     select: {
       name: true,
-      profile: { select: { handle: true, displayName: true, isOfficial: true } },
+      banned: true,
+      banExpires: true,
+      profile: { select: authorProfileSelect },
     },
   },
   publishedRevision: {
@@ -132,7 +136,8 @@ export const cardSelect = {
 
 export type CardRow = Prisma.PromptGetPayload<{ select: typeof cardSelect }>;
 
-export function toCard(row: CardRow): PromptCardData {
+/** `cloudName` turns stored photo ids into URLs; without it the generated avatar shows. */
+export function toCard(row: CardRow, cloudName?: string): PromptCardData {
   const revision = row.publishedRevision;
   const profile = row.owner?.profile;
   const name = profile?.displayName ?? row.owner?.name ?? "Former Prompy creator";
@@ -156,10 +161,10 @@ export function toCard(row: CardRow): PromptCardData {
     starCount: row.starCount,
     author: {
       handle: profile?.handle ?? null,
-      // Creator pages still read the sample catalog (issue 7), so no link yet.
-      href: null,
+      href: authorHref(row.owner, profile?.handle),
       name,
       initials: initials(name),
+      avatar: profile ? avatarView(profile, cloudName) : null,
       official: profile?.isOfficial ?? false,
     },
     isSample: row.isSeed,

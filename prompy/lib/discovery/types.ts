@@ -1,4 +1,5 @@
 import type { Access, PromptType } from "@/lib/domain";
+import type { AvatarView } from "@/lib/profiles/avatar";
 
 /**
  * Everything a discovery card shows. Built only from public listing metadata:
@@ -21,10 +22,12 @@ export type PromptCardData = {
   starCount: number | null;
   author: {
     handle: string | null;
-    /** Profile link, or null while creator pages still read the sample catalog. */
+    /** Profile link, or null for sample-catalog cards and deleted creators. */
     href: string | null;
     name: string;
     initials: string;
+    /** The creator's avatar, or null for sample-catalog cards and deleted creators. */
+    avatar: AvatarView | null;
     official: boolean;
   };
   /** Synthetic demo content; always labelled on the card. */
