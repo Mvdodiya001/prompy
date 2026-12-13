@@ -2,6 +2,8 @@ import "server-only";
 import { auth, type AuthSession } from "@/lib/auth/server";
 import { hasPermission, type Permission } from "@/lib/auth/roles";
 import { serverEnv } from "./env";
+import { HttpError } from "./http-error";
+import { readJson } from "./read-json";
 
 const PRIVATE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -15,14 +17,7 @@ export const privateJson = (body: unknown, status = 200) =>
 export const apiError = (status: number, message: string) =>
   privateJson({ error: message }, status);
 
-export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { HttpError, readJson };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -79,12 +74,4 @@ export function withAuth<C>(
       return apiError(500, "Something went wrong. Try again.");
     }
   };
-}
-
-export async function readJson(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    throw new HttpError(400, "Request body must be JSON.");
-  }
 }

@@ -85,12 +85,6 @@ export function ModerationPage() {
                     </small>
                   </div>
                   <div className="review-actions">
-                    <Link
-                      href={`/create?edit=${encodeURIComponent(item.id)}`}
-                      className="button button-outline"
-                    >
-                      Inspect
-                    </Link>
                     <label>
                       Decision
                       <select

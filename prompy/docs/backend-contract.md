@@ -49,3 +49,7 @@ Use explicit server pagination and stable sorting. Treat failed and cancelled pa
 The current search is a metadata keyword match with curated intent hints. Replace it with semantic ranking plus ordinary keyword matching and filters, using a configured embedding/index service. Index only approved public metadata and previews for paid listings. Search private content only within the authenticated owner's library.
 
 Before enabling paid sales, decide the provider, supported countries/currencies, seller onboarding, payout flow, platform fees, refunds, taxes, and update rights. Set the demo's fixed INR display from configuration once those choices are made. Before launch, complete authentication, role based authorization, a persistent database, moderation, privacy tests, payment webhook tests, and an application security audit. Keep the prototype `noindex` until public content and policies are ready.
+
+## Drafts API (issue 5)
+
+`POST /api/me/prompts` creates a private draft, `GET /api/me/prompts` lists the caller's drafts (titles only), `GET` and `PATCH /api/me/prompts/:id` read and save one draft. All require a verified session and take the owner from it. A draft that is missing or owned by someone else is a 404. Only the owner endpoints return prompt text. Submitting for review and publishing are separate (issue 11).

@@ -201,12 +201,6 @@ export function LibraryPage({ initialTab }: { initialTab: Tab }) {
                         <Copy size={16} /> Copy
                       </button>
                     )}
-                    <Link
-                      href={`/create?edit=${encodeURIComponent(item.id)}`}
-                      className="button button-outline"
-                    >
-                      Edit
-                    </Link>
                     <button
                       type="button"
                       className="delete-local-button"
