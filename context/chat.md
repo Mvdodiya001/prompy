@@ -151,4 +151,6 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   `20261215000000_publishing_workflow` (tested on Neon test branch
   `creator-dashboard`); review decisions are database functions for the admin
   website. The seed script and tests now publish through submit and approve.
-  Production needs the owner's OK for the migration.
+  PR 38 opened. Owner approved the production migration: a Neon snapshot was
+  taken first (the project is at its 10-branch limit), then
+  `20261215000000_publishing_workflow` was applied; drift empty.

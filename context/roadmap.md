@@ -25,7 +25,7 @@ against GitHub on 2026-12-13, after PRs #29, #30 and #31 merged.
 | 8 | Implement private prompt library | P1 | Full stack, Security | Done | #31 |
 | 9 | Implement hybrid semantic search | P1 | Backend, AI | Done (PR #33 merged; migrations applied to production 2026-12-14) | #33 |
 | 10 | Implement starring and starred prompts | P1 | Full stack | Done (`/api/me/stars`, star buttons, dashboard Starred; migration `20261214030000_star_rules`) | #36 |
-| 11 | Implement prompt publishing workflow | P1 | Full stack | In review (migration `20261215000000_publishing_workflow` tested on a Neon test branch; production awaits approval; review decisions come from the admin website, #16) | |
+| 11 | Implement prompt publishing workflow | P1 | Full stack | In review (migration `20261215000000_publishing_workflow` applied to production 2026-12-14 after a Neon snapshot; review decisions come from the admin website, #16) | |
 | 12 | Implement user dashboard | P1 | Frontend, Backend | Done (`/dashboard`; Starred goes live with #10, Purchases waits on #15) | #35 |
 | 13 | Implement responsive design and accessibility | P1 | Frontend | Not started | |
 
