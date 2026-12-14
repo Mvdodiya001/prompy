@@ -20,7 +20,7 @@ const AUTOSAVE_DELAY_MS = 2000;
  * `onSaved` is told about every successful save (to keep the drafts list current).
  */
 export function useDraftEditor(
-  initial: { id: string | null; fields: DraftFields },
+  initial: { id: string | null; fields: DraftFields; revisionId?: string | null },
   onSaved: (draft: DraftRecord) => void,
 ) {
   const [fields, setFields] = useState(initial.fields);
@@ -33,6 +33,8 @@ export function useDraftEditor(
 
   const fieldsRef = useRef(initial.fields);
   const idRef = useRef(initial.id);
+  // The version this editor writes; the server refuses a save to another one.
+  const revisionRef = useRef(initial.revisionId ?? null);
   const editVersion = useRef(0);
   const savedVersion = useRef(0);
   const inFlight = useRef(false);
@@ -63,7 +65,7 @@ export function useDraftEditor(
     inFlight.current = true;
     setState({ kind: "saving" });
 
-    const result = await saveDraft(idRef.current, fieldsRef.current);
+    const result = await saveDraft(idRef.current, fieldsRef.current, revisionRef.current);
     inFlight.current = false;
 
     // This editor was replaced (another draft was opened) while the save ran.
@@ -71,6 +73,7 @@ export function useDraftEditor(
     if (!mounted.current) return result.ok;
 
     if (result.ok) {
+      revisionRef.current = result.draft.workflow.revisionId;
       if (!idRef.current) {
         idRef.current = result.draft.id;
         setDraftId(result.draft.id);

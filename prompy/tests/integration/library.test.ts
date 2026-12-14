@@ -10,6 +10,7 @@ config({ quiet: true });
 process.env.SHOW_SAMPLE_CONTENT = "true";
 
 const { db } = await import("@/lib/db");
+const { forceStatusForTest, publishForTest } = await import("../support/workflow");
 const { createDraft, getOwnDraft, updateDraft } = await import("@/lib/server/drafts");
 const { countLibrary, countStages, deletePrompt, listLibrary, listTopPublished, setVisibility } = await import(
   "@/lib/server/library"
@@ -107,14 +108,14 @@ describe("private library against the database", () => {
   });
 
   it("refuses to change a prompt that is not a draft", async () => {
-    await db.$executeRaw`UPDATE prompt SET status = 'archived', visibility = 'private' WHERE id = ${ready}::uuid`;
+    await forceStatusForTest(db, ready, "archived", "private");
     assert.equal(await status(setVisibility(owner, ready, "public")), 409);
-    await db.$executeRaw`UPDATE prompt SET status = 'draft' WHERE id = ${ready}::uuid`;
+    await forceStatusForTest(db, ready, "draft", "private");
   });
 
   it("puts every status in exactly one list, with the right actions", async () => {
     const stage = async (status: string, visibility: string) => {
-      await db.$executeRaw`UPDATE prompt SET status = ${status}::publication_status, visibility = ${visibility}::visibility WHERE id = ${ready}::uuid`;
+      await forceStatusForTest(db, ready, status, visibility);
       const lists = await Promise.all((["private", "drafts", "published"] as const).map((scope) => listLibrary(owner, scope, 50, null)));
       const found = lists.flatMap((page, index) =>
         page.items.filter((item) => item.id === ready).map((item) => ({ scope: index, item })),
@@ -138,7 +139,7 @@ describe("private library against the database", () => {
     assert.equal(counts.archived, 1);
     assert.equal(counts.private, 1);
     assert.deepEqual(await countLibrary(owner), { private: 1, drafts: 0, published: 1 });
-    await db.$executeRaw`UPDATE prompt SET status = 'draft', visibility = 'private' WHERE id = ${ready}::uuid`;
+    await forceStatusForTest(db, ready, "draft", "private");
   });
 });
 
@@ -190,8 +191,7 @@ describe("deleting", () => {
   it("is refused once the prompt is published", async () => {
     const made = await createDraft(owner, draft({ title: `Live ${run}`, ...complete }));
     const revision = await db.promptRevision.findFirstOrThrow({ where: { promptId: made.id } });
-    await db.$executeRaw`UPDATE prompt_revision SET state = 'approved', approved_at = now() WHERE id = ${revision.id}::uuid`;
-    await db.$executeRaw`UPDATE prompt SET visibility = 'public', status = 'published', published_revision_id = ${revision.id}::uuid, published_at = now() WHERE id = ${made.id}::uuid`;
+    await publishForTest(db, made.id, revision.id);
     assert.equal(await status(deletePrompt(owner, made.id)), 409);
     assert.equal(await db.prompt.count({ where: { id: made.id } }), 1);
     assert.deepEqual(await ids(owner, "published"), [made.id]);

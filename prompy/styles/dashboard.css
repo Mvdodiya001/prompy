@@ -123,6 +123,11 @@ a.stat-tile:hover {
   background: #f6e8e4;
   color: #8f483d;
 }
+.stage-update {
+  border-color: #9fb6e6;
+  background: #e3eaf9;
+  color: var(--blue);
+}
 .dashboard-notice {
   margin-bottom: 18px;
 }

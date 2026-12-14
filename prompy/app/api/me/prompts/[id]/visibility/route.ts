@@ -9,8 +9,8 @@ const MAX_BODY_BYTES = 256;
 
 /**
  * POST /api/me/prompts/:id/visibility with { "visibility": "public" | "private" }.
- * "public" means ready to publish: still a draft only the owner can see, until
- * review (issue 11) publishes it. Owner only.
+ * "public" means ready to submit: still a draft only the owner can see. Only a
+ * reviewer's approval publishes it (see submit). Owner only.
  */
 export const POST = withAuth<Context>(async ({ request, session, context }) => {
   const { id } = await context.params;

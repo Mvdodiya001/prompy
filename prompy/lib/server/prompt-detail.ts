@@ -2,7 +2,13 @@ import "server-only";
 import { cloudinaryCloudName } from "./cloudinary";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { canReadPromptText, canViewListing, isOwner, isPubliclyListed } from "@/lib/prompt-detail/access";
+import {
+  canReadPromptText,
+  canViewListing,
+  isOwner,
+  isPubliclyListed,
+  keepsBuyerAccess,
+} from "@/lib/prompt-detail/access";
 import {
   listingSelect,
   revisionSelect,
@@ -70,9 +76,21 @@ export const getPromptDetail = cache(async function getPromptDetail(
   viewerId: string | null,
 ): Promise<PromptDetail | null> {
   const listing = await db.prompt.findUnique({ where: { slug }, select: listingSelect });
-  if (!listing || !canViewListing(listing, viewerId, serverEnv.showSampleContent)) return null;
-
-  const revisionId = await revisionIdFor(listing);
+  if (!listing) return null;
+  const owner = isOwner(listing.ownerId, viewerId);
+  let entitled = false;
+  let revisionId: string | null;
+  if (canViewListing(listing, viewerId, serverEnv.showSampleContent)) {
+    revisionId = await revisionIdFor(listing);
+    entitled =
+      listing.access === "paid" && viewerId !== null && !owner ? await hasActiveEntitlement(listing.id, viewerId) : false;
+  } else if (viewerId !== null && keepsBuyerAccess(listing) && (await hasActiveEntitlement(listing.id, viewerId))) {
+    // Unlisted by its owner: a buyer still reads the approved version, never an update in progress.
+    revisionId = listing.publishedRevisionId;
+    entitled = true;
+  } else {
+    return null;
+  }
   if (!revisionId) return null;
   const revision = await db.promptRevision.findUnique({
     where: { id: revisionId },
@@ -80,11 +98,6 @@ export const getPromptDetail = cache(async function getPromptDetail(
   });
   if (!revision) return null;
 
-  const owner = isOwner(listing.ownerId, viewerId);
-  const entitled =
-    listing.access === "paid" && viewerId !== null && !owner
-      ? await hasActiveEntitlement(listing.id, viewerId)
-      : false;
   const unlocked = canReadPromptText({
     access: listing.access,
     ownerId: listing.ownerId,

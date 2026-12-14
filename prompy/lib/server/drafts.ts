@@ -12,7 +12,9 @@ import {
   placeholderLabel,
   sameTagName,
 } from "@/lib/drafts/text";
-import type { DraftRecord, DraftSummary } from "@/lib/drafts/types";
+import type { DraftRecord, DraftSummary, DraftWorkflow } from "@/lib/drafts/types";
+import { missingForReady } from "@/lib/library/readiness";
+import { stageOf } from "@/lib/library/types";
 import type { DraftValues } from "@/lib/drafts/validation";
 import { publicPromptWhere } from "@/lib/discovery/listing";
 import { serverEnv } from "./env";
@@ -29,6 +31,7 @@ type Tx = Prisma.TransactionClient;
 
 const EDITABLE_STATUSES = ["draft", "changes_requested"] as const;
 export const EDITABLE_REVISION_STATES = ["editing", "changes_requested"] as const;
+const OPEN_REVISION_STATES = ["editing", "submitted", "changes_requested"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Longest a draft creation transaction may run, including its wait for the owner lock. */
 const CREATE_TIMEOUT_MS = 20_000;
@@ -80,11 +83,16 @@ export async function updateDraft(
   ownerId: string,
   promptId: string,
   values: DraftValues,
+  /** The version the editor loaded; a different open version is a 409. */
+  expectedRevisionId: string | null = null,
 ): Promise<DraftRecord> {
   if (!UUID.test(promptId)) throw notFound();
   return db.$transaction(async (tx) => {
     const target = await findEditable(tx, ownerId, promptId);
-    await applyValues(tx, target.promptId, target.revisionId, values);
+    if (expectedRevisionId && target.revisionId !== expectedRevisionId.toLowerCase()) {
+      throw new HttpError(409, "This prompt changed in another tab or window. Reload to see the latest version.");
+    }
+    await applyValues(tx, target.promptId, target.revisionId, values, target.isUpdate);
     return readOwned(tx, ownerId, promptId);
   });
 }
@@ -153,13 +161,15 @@ export async function listEditorOptions(ownerId: string) {
 // ---------------------------------------------------------------------------
 
 async function findEditable(tx: Tx, ownerId: string, promptId: string) {
-  // Wait for a delete or visibility change on this prompt, then read it fresh.
+  // Wait for a delete, submission or visibility change on this prompt, then read it fresh.
   await lockOwnedPrompt(tx, ownerId, promptId);
   const prompt = await tx.prompt.findFirst({
     where: { id: promptId, ownerId },
     select: {
       id: true,
       status: true,
+      publishedRevisionId: true,
+      archivedByStaff: true,
       revisions: {
         where: { state: { in: [...EDITABLE_REVISION_STATES] } },
         orderBy: { version: "desc" },
@@ -170,14 +180,19 @@ async function findEditable(tx: Tx, ownerId: string, promptId: string) {
   });
   if (!prompt) throw notFound();
   const revision = prompt.revisions[0];
-  if (!revision || !(EDITABLE_STATUSES as readonly string[]).includes(prompt.status)) {
+  // An update of a live prompt is edited like a draft while it is not in review.
+  const isUpdate =
+    prompt.publishedRevisionId !== null &&
+    (prompt.status === "published" || prompt.status === "archived") &&
+    !prompt.archivedByStaff;
+  if (!revision || !(isUpdate || (EDITABLE_STATUSES as readonly string[]).includes(prompt.status))) {
     throw new HttpError(409, "This prompt can't be edited here.");
   }
-  return { promptId: prompt.id, revisionId: revision.id };
+  return { promptId: prompt.id, revisionId: revision.id, isUpdate };
 }
 
 /** Writes every editable part of a draft. Runs inside the caller's transaction. */
-async function applyValues(tx: Tx, promptId: string, revisionId: string, values: DraftValues) {
+async function applyValues(tx: Tx, promptId: string, revisionId: string, values: DraftValues, isUpdate = false) {
   let hubId: string | null = null;
   if (values.hubSlug) {
     const hub = await tx.hub.findFirst({
@@ -203,7 +218,17 @@ async function applyValues(tx: Tx, promptId: string, revisionId: string, values:
       requirements: values.requirements,
       limitations: values.limitations,
       attribution: values.attribution || null,
+      lockedPreview: values.preview || null,
       placeholders,
+      // An update's price waits for review on its version; a draft's is set
+      // on the prompt directly (nothing is listed yet).
+      ...(isUpdate
+        ? {
+            proposedAccess: values.access,
+            proposedPriceMinor: values.priceMinor,
+            proposedCurrency: values.access === "paid" ? "INR" : null,
+          }
+        : {}),
       contentHash: values.body
         ? createHash("sha256").update(normaliseForHash(values.body)).digest("hex")
         : null,
@@ -220,28 +245,38 @@ async function applyValues(tx: Tx, promptId: string, revisionId: string, values:
     await tx.promptRevisionBody.deleteMany({ where: { revisionId } });
   }
 
-  await tx.example.deleteMany({ where: { revisionId } });
-  if (values.exampleOutput) {
-    await tx.example.create({
-      data: {
-        revisionId,
-        position: 0,
-        sampleInput: values.exampleInput || null,
-        output: values.exampleOutput,
-        modelName: values.exampleModel || null,
-      },
-    });
+  // The editor controls only the main example (the first one not tied to a
+  // model-specific version). Others, and the main one's link and image (copied
+  // into an update), are kept.
+  const main = await tx.example.findFirst({
+    where: { revisionId, variantId: null },
+    orderBy: { position: "asc" },
+    select: { id: true },
+  });
+  const example = {
+    sampleInput: values.exampleInput || null,
+    output: values.exampleOutput,
+    modelName: values.exampleModel || null,
+  };
+  if (values.exampleOutput && main) {
+    await tx.example.update({ where: { id: main.id }, data: example });
+  } else if (values.exampleOutput) {
+    await tx.example.create({ data: { revisionId, position: 0, ...example } });
+  } else if (main) {
+    await tx.example.delete({ where: { id: main.id } });
   }
 
   await replaceTags(tx, revisionId, values);
 
   await tx.prompt.update({
     where: { id: promptId },
-    data: {
-      access: values.access,
-      priceMinor: values.priceMinor,
-      currency: values.access === "paid" ? "INR" : null,
-    },
+    data: isUpdate
+      ? { updatedAt: new Date() }
+      : {
+          access: values.access,
+          priceMinor: values.priceMinor,
+          currency: values.access === "paid" ? "INR" : null,
+        },
   });
 }
 
@@ -300,11 +335,27 @@ async function readOwned(client: Tx | typeof db, ownerId: string, promptId: stri
       access: true,
       priceMinor: true,
       updatedAt: true,
+      status: true,
+      visibility: true,
+      publishedRevisionId: true,
+      archivedByStaff: true,
       revisions: {
-        where: { state: { in: [...EDITABLE_REVISION_STATES] } },
+        // The open version: being written, in review (read-only) or sent back.
+        where: { state: { in: [...OPEN_REVISION_STATES] } },
         orderBy: { version: "desc" },
         take: 1,
         select: {
+          id: true,
+          state: true,
+          lockedPreview: true,
+          proposedAccess: true,
+          proposedPriceMinor: true,
+          reviewDecisions: {
+            where: { decision: { in: ["request_changes", "reject"] }, noteToAuthor: { not: null } },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { decision: true, noteToAuthor: true, createdAt: true },
+          },
           title: true,
           summary: true,
           language: true,
@@ -315,6 +366,7 @@ async function readOwned(client: Tx | typeof db, ownerId: string, promptId: stri
           hub: { select: { slug: true, isActive: true } },
           body: { select: { body: true } },
           examples: {
+            where: { variantId: null },
             orderBy: { position: "asc" },
             take: 1,
             select: { sampleInput: true, output: true, modelName: true },
@@ -332,10 +384,33 @@ async function readOwned(client: Tx | typeof db, ownerId: string, promptId: stri
       .filter(({ tag }) => (kind === "ai_tool") === (tag.kind === "ai_tool"))
       .map(({ tag }) => tag.name)
       .sort((a, b) => a.localeCompare(b));
+  const isUpdate = prompt.publishedRevisionId !== null;
+  // An update shows the price it proposes; a draft shows the prompt's own.
+  const access = isUpdate ? (revision.proposedAccess ?? prompt.access) : prompt.access;
+  const priceMinor = isUpdate && revision.proposedAccess ? revision.proposedPriceMinor : prompt.priceMinor;
+  const decision = revision.reviewDecisions[0];
   return {
     id: prompt.id,
     slug: prompt.slug,
     updatedAt: prompt.updatedAt.toISOString(),
+    workflow: {
+      stage: stageOf(prompt.status, prompt.visibility),
+      revisionId: revision.id,
+      revisionState: revision.state as DraftWorkflow["revisionState"],
+      isUpdate,
+      takenDown: prompt.archivedByStaff,
+      note:
+        revision.state === "changes_requested" && decision?.noteToAuthor
+          ? { decision: "request_changes", text: decision.noteToAuthor, at: decision.createdAt.toISOString() }
+          : null,
+      missing: missingForReady({
+        summary: revision.summary,
+        hasBody: Boolean(revision.body),
+        hasActiveHub: Boolean(revision.hub?.isActive),
+        paid: access === "paid",
+        preview: revision.lockedPreview,
+      }),
+    },
     fields: {
       title: revision.title,
       summary: revision.summary,
@@ -352,8 +427,9 @@ async function readOwned(client: Tx | typeof db, ownerId: string, promptId: stri
       exampleInput: example?.sampleInput ?? "",
       exampleOutput: example?.output ?? "",
       exampleModel: example?.modelName ?? "",
-      access: prompt.access,
-      price: minorToRupees(prompt.priceMinor),
+      preview: revision.lockedPreview ?? "",
+      access,
+      price: minorToRupees(priceMinor),
     },
   };
 }

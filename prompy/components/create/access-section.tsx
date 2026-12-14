@@ -1,4 +1,5 @@
 import type { Access } from "@/lib/domain";
+import { LIMITS } from "@/lib/drafts/limits";
 import { Field } from "./fields";
 import type { SectionProps } from "./types";
 
@@ -14,7 +15,8 @@ export function AccessSection({ fields, errors, update }: SectionProps) {
       <h2>Free or paid?</h2>
       <p>
         Your draft stays private. This is the access you intend for when it is
-        published. Real payments are not connected yet, so nothing can be sold.
+        published; a reviewer checks it too. Real payments are not connected
+        yet, so nothing can be sold.
       </p>
       <div className="choice-grid" role="radiogroup" aria-label="Access">
         {CHOICES.map((choice) => (
@@ -44,6 +46,23 @@ export function AccessSection({ fields, errors, update }: SectionProps) {
             onChange={(event) => update({ price: event.target.value })}
             placeholder="e.g. 499"
             aria-invalid={Boolean(errors.price)}
+          />
+        </Field>
+      )}
+      {fields.access === "paid" && (
+        <Field
+          label="Public preview"
+          required
+          hint={`shown before buying, up to ${LIMITS.preview.toLocaleString("en-IN")} characters`}
+          error={errors.preview}
+        >
+          <textarea
+            rows={3}
+            maxLength={LIMITS.preview}
+            value={fields.preview}
+            onChange={(event) => update({ preview: event.target.value })}
+            placeholder="What buyers get, in a sentence or two. Never paste the prompt itself here."
+            aria-invalid={Boolean(errors.preview)}
           />
         </Field>
       )}

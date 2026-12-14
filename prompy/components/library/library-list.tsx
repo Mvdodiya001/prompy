@@ -9,17 +9,17 @@ const HEADING: Record<LibraryScope, { eyebrow: string; title: string; note: stri
   private: {
     eyebrow: "PRIVATE",
     title: "Only in your space",
-    note: "Only you can open these. Mark one ready when you want to publish it.",
+    note: "Only you can open these. Submit one for review when you want to publish it.",
   },
   drafts: {
     eyebrow: "DRAFTS",
     title: "On the way to publishing",
-    note: "Ready to publish, in review, or sent back with changes. Nobody else can see these until they are published.",
+    note: "Ready to submit, in review, or sent back with a reviewer's note. Nobody else can see these until they are published.",
   },
   published: {
     eyebrow: "PUBLISHED",
     title: "Your public work",
-    note: "Live in the catalog and on your profile. Archived items are no longer listed.",
+    note: "Live in the catalog and on your profile. Updates are reviewed while the live version stays up. Archived items are no longer listed.",
   },
 };
 
@@ -30,11 +30,11 @@ const EMPTY: Record<LibraryScope, { title: string; description: string }> = {
   },
   drafts: {
     title: "No drafts on the way yet",
-    description: "Open a private prompt and choose Mark ready to publish once it has a description, text and a hub.",
+    description: "Submit a private prompt for review once it has a description, the prompt text and a hub.",
   },
   published: {
     title: "Nothing published yet",
-    description: "Prompts you publish will appear here once review is available.",
+    description: "Prompts appear here once a reviewer approves them.",
   },
 };
 

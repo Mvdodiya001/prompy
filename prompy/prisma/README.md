@@ -56,6 +56,15 @@ Prisma does not read CHECK constraints or triggers, so later diffs leave them al
   `audit_log` and `review_decision` are append-only; `profile.follower_count` and
   `following_count` follow real `follow` rows, a follow can never be edited, and
   nobody can follow themselves.
+- Publishing workflow (issue #11): `prompt_status_guard` and
+  `prompt_revision_state_guard` allow only the workflow's moves; reviewer moves need
+  the transaction-local `prompy.actor = staff` setting, which only the review
+  functions set (`prompy_review_approve`, `_request_changes`, `_reject`,
+  `prompy_moderation_archive`, `_restore`, all SECURITY DEFINER with EXECUTE revoked
+  from PUBLIC). `prompt_revision_one_open_idx` allows one open version per prompt;
+  `review_decision_matches` ties each decision to its version's state; notes and
+  takedown reasons are length-limited. Views `review_queue` and `review_history` are
+  for the admin website. See `docs/review-admin.md`.
 - Profile avatars: every profile gets a random `avatar_seed` from the database
   default (existing rows were backfilled by the same default); an uploaded photo is
   `avatar_key` (a `prompy/avatars/...` Cloudinary public id) plus `avatar_version`,

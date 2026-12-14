@@ -145,6 +145,33 @@ skeleton and re-renders only that column; the header, heading and sidebar stay.
 - Collections (`/collections/<slug>`) read their sample prompts from the
   database instead of the code catalog.
 
+## Publishing workflow (issue #11)
+
+- Statuses on `prompt.status`: `draft`, `submitted`, `published`,
+  `changes_requested`, `rejected`, `archived`. Versions
+  (`prompt_revision.state`): `editing`, `submitted`, `changes_requested`,
+  `approved`, `rejected`, `superseded`. At most one open version (editing,
+  submitted or changes requested) per prompt (`prompt_revision_one_open_idx`).
+- Owner routes (all `withAuth`, owner-only, same 404 for missing or someone
+  else's prompt): `POST /api/me/prompts/<id>/submit`, `/withdraw` (both take
+  `{ revisionId }`), `/archive`, `/restore`, and `POST` / `DELETE
+  /api/me/prompts/<id>/update` to start or discard an update. Logic in
+  `lib/server/publishing.ts`; shared button rules in `lib/publishing/rules.ts`.
+- Updates of a live prompt are a new version; the live one stays published
+  until approval swaps `published_revision_id` and marks the old version
+  `superseded`. A proposed price lives on the version
+  (`proposed_access`, `proposed_price_minor`, `proposed_currency`).
+- Staff take-downs set `prompt.archived_by_staff` and `archive_reason`.
+- Migration `20261215000000_publishing_workflow` adds triggers that allow only
+  the listed moves (`prompt_status_guard`, `prompt_revision_state_guard`,
+  `review_decision_matches`), the review functions
+  `prompy_review_approve` / `_request_changes` / `_reject` and
+  `prompy_moderation_archive` / `_restore` (SECURITY DEFINER, EXECUTE revoked
+  from PUBLIC), and the views `review_queue` and `review_history`. Staff moves
+  are marked by the transaction-local setting `prompy.actor = staff`, which only
+  those functions (and the seed script and test helper) set. Details and grants
+  for the admin website: `prompy/docs/review-admin.md`.
+
 ## Admin website (separate)
 
 Admin and moderation tools are a separate website with its own login. It writes

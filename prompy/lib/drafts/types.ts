@@ -1,4 +1,5 @@
 import type { Access } from "@/lib/domain";
+import type { LibraryStage, MissingField, ReviewNote } from "@/lib/library/types";
 
 /**
  * A draft as the editor and the API see it: plain strings and arrays, the
@@ -21,6 +22,8 @@ export type DraftFields = {
   requirements: string;
   limitations: string;
   attribution: string;
+  /** Paid prompts: the public teaser everyone sees before buying. */
+  preview: string;
   exampleInput: string;
   exampleOutput: string;
   /** AI tool or model that produced the example, if any. */
@@ -30,11 +33,29 @@ export type DraftFields = {
   price: string;
 };
 
-/** A saved draft: its fields plus identity and timestamps. */
+/** Where the open version is in the publishing workflow, as the editor shows it. */
+export type DraftWorkflow = {
+  stage: LibraryStage;
+  /** The version the editor shows. Workflow actions send it back. */
+  revisionId: string;
+  /** "submitted" means it is in review and read-only. */
+  revisionState: "editing" | "submitted" | "changes_requested";
+  /** An update of a published prompt (the live version stays up). */
+  isUpdate: boolean;
+  /** Taken down by staff: read-only; an open update can only be withdrawn or discarded. */
+  takenDown: boolean;
+  /** The reviewer's note when changes were requested. */
+  note: ReviewNote | null;
+  /** What is still needed before it can be submitted. */
+  missing: MissingField[];
+};
+
+/** A saved draft: its fields plus identity, timestamps and workflow state. */
 export type DraftRecord = {
   id: string;
   slug: string;
   updatedAt: string;
+  workflow: DraftWorkflow;
   fields: DraftFields;
 };
 
@@ -58,6 +79,7 @@ export const EMPTY_DRAFT: DraftFields = {
   requirements: "",
   limitations: "",
   attribution: "",
+  preview: "",
   exampleInput: "",
   exampleOutput: "",
   exampleModel: "",

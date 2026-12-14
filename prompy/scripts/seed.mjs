@@ -12,7 +12,7 @@
 // them are kept.
 //
 // Sample prompts come from lib/catalog.ts. They are published through the real
-// lifecycle (editing revision -> body, example, tags -> approved -> published)
+// lifecycle (editing revision -> body, example, tags -> submitted -> approved -> published)
 // so the database triggers accept them, and every one is marked is_seed = true.
 // Listings show them only when SHOW_SAMPLE_CONTENT allows it (on in development,
 // off in production by default), always with a "Sample" label.
@@ -210,16 +210,27 @@ async function seedSamples() {
           [revisionId, id],
         );
       }
+      // Publish through the same moves review uses (issue 11): submit, then
+      // approve as staff. The database refuses any shortcut.
       await client.query(
-        `UPDATE prompt_revision SET state = 'approved', submitted_at = $2, approved_at = $2,
-           updated_at = now() WHERE id = $1`,
+        `UPDATE prompt_revision SET state = 'submitted', submitted_at = $2, updated_at = now() WHERE id = $1`,
         [revisionId, publishedAt],
       );
       await client.query(
-        `UPDATE prompt SET visibility = 'public', status = 'published',
+        "UPDATE prompt SET visibility = 'public', status = 'submitted', updated_at = now() WHERE id = $1",
+        [promptId],
+      );
+      await client.query("SELECT set_config('prompy.actor', 'staff', true)");
+      await client.query(
+        "UPDATE prompt_revision SET state = 'approved', approved_at = $2, updated_at = now() WHERE id = $1",
+        [revisionId, publishedAt],
+      );
+      await client.query(
+        `UPDATE prompt SET status = 'published',
            published_revision_id = $2, published_at = $3, updated_at = now() WHERE id = $1`,
         [promptId, revisionId, publishedAt],
       );
+      await client.query("SELECT set_config('prompy.actor', '', true)");
       // search_document is filled by the prompy_search_refresh trigger on publish.
       await client.query("COMMIT");
       added += 1;

@@ -56,6 +56,15 @@ new work can avoid them up front.
       the indexer re-checks that a prompt is public and published before
       sending its text to the provider; no model or provider names in user responses;
       provider errors logged and stored without the token or response text.
+- [ ] **Publishing.** Only a reviewer's approval publishes; the app has no
+      route that publishes, approves, rejects or takes down. The database
+      allows only the listed status and version moves (triggers), so a bug or
+      a direct query cannot skip review. Review functions check the reviewer
+      is an unbanned `admin` who does not own the prompt, lock the prompt then
+      the version, and refuse stale decisions. Submissions: 20 a day and 10
+      waiting per person. Internal review notes are never sent to the owner.
+      Buyers with an active entitlement keep reading an owner-archived paid
+      prompt, at its published (approved) version only, never an update.
 - [ ] **Secrets stay server-side**, by name only in docs.
 
 ## Bug classes found in review (CodeRabbit), with the fix pattern

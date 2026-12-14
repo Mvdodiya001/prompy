@@ -381,6 +381,10 @@ model Prompt {
   isSeed              Boolean           @default(false) @map("is_seed")
   publishedAt         DateTime?         @map("published_at") @db.Timestamptz(3)
   archivedAt          DateTime?         @map("archived_at") @db.Timestamptz(3)
+  /// Set when staff archived (took down) the prompt. Only staff can restore it.
+  archivedByStaff     Boolean           @default(false) @map("archived_by_staff")
+  /// Staff's reason for a takedown, shown to the owner. Only while archived.
+  archiveReason       String?           @map("archive_reason")
   createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -425,6 +429,11 @@ model PromptRevision {
   placeholders      Json          @default("[]")
   /// SHA-256 of the normalised body, for duplicate detection.
   contentHash       String?       @map("content_hash")
+  /// Price this version asks for when it updates a live prompt; applied on
+  /// approval. Null when it changes nothing (and always for first versions).
+  proposedAccess     Access?      @map("proposed_access")
+  proposedPriceMinor Int?         @map("proposed_price_minor")
+  proposedCurrency   String?      @map("proposed_currency") @db.Char(3)
   submittedAt       DateTime?     @map("submitted_at") @db.Timestamptz(3)
   approvedAt        DateTime?     @map("approved_at") @db.Timestamptz(3)
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -448,6 +457,8 @@ model PromptRevision {
   @@unique([promptId, version])
   @@index([promptId, version(sort: Desc)])
   @@index([submittedAt], map: "prompt_revision_review_queue_idx", where: raw("state = 'submitted'"))
+  // A prompt has at most one version being written or reviewed at a time.
+  @@unique([promptId], map: "prompt_revision_one_open_idx", where: raw("(state = ANY (ARRAY['editing'::revision_state, 'submitted'::revision_state, 'changes_requested'::revision_state]))"))
   @@index([contentHash])
   @@index([hubId])
   @@map("prompt_revision")

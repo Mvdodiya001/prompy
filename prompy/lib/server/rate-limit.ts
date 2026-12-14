@@ -1,6 +1,9 @@
 import "server-only";
 import { db } from "@/lib/db";
 
+/** The shared client, or a transaction's, so a count can commit with other work. */
+type Client = Pick<typeof db, "$queryRaw">;
+
 // Fixed-window counters in the api_rate_limit table, shared across server
 // instances. Used by search (per user, and the daily embedding budget) and
 // starring.
@@ -14,8 +17,9 @@ export async function addToWindow(
   key: string,
   windowSeconds: number,
   amount = 1,
+  client: Client = db,
 ): Promise<number> {
-  const rows = await db.$queryRaw<{ count: number }[]>`
+  const rows = await client.$queryRaw<{ count: number }[]>`
     INSERT INTO "api_rate_limit" ("key", "window_start", "count")
     VALUES (
       ${key},
@@ -32,8 +36,8 @@ export async function addToWindow(
 }
 
 /** The current total of a window without adding to it. */
-export async function readWindow(key: string, windowSeconds: number): Promise<number> {
-  const rows = await db.$queryRaw<{ count: number }[]>`
+export async function readWindow(key: string, windowSeconds: number, client: Client = db): Promise<number> {
+  const rows = await client.$queryRaw<{ count: number }[]>`
     SELECT "count" FROM "api_rate_limit"
      WHERE "key" = ${key}
        AND "window_start" = date_bin(make_interval(secs => ${windowSeconds}), CURRENT_TIMESTAMP, TIMESTAMPTZ 'epoch')`;

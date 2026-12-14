@@ -1,5 +1,6 @@
 import { BookOpen, Clock, LockKeyhole, Send, Star } from "lucide-react";
 import { STAGE_LABEL, type LibraryItem, type LibraryStage } from "@/lib/library/types";
+import { UPDATE_LABEL } from "@/lib/publishing/rules";
 import { RowActions } from "./row-actions";
 
 const updated = (iso: string) =>
@@ -36,8 +37,24 @@ export function LibraryRow({ item }: { item: LibraryItem }) {
               <span className="sr-only"> {item.stars === 1 ? "star" : "stars"}</span>
             </span>
           )}
+          {item.update && <span className="stage-badge stage-update">{UPDATE_LABEL[item.update]}</span>}
+          {item.archivedByStaff && <span className="stage-badge stage-not_approved">Taken down</span>}
           <small>Edited {updated(item.updatedAt)}</small>
         </div>
+        {item.note && (
+          <div className="review-note">
+            <b>
+              {item.note.decision === "reject" ? "Not approved" : "Changes requested"}, {updated(item.note.at)}
+            </b>
+            <p>{item.note.text}</p>
+          </div>
+        )}
+        {item.archivedByStaff && (
+          <div className="review-note">
+            <b>Taken down by Prompy staff</b>
+            <p>{item.archiveReason ?? "No reason was given."} Only staff can list it again.</p>
+          </div>
+        )}
       </div>
       <RowActions item={item} />
     </li>

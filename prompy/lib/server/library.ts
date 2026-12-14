@@ -21,7 +21,7 @@ import { lockOwnedPrompt } from "./prompt-lock";
  * The owner's library: list, delete, and move between Private and Ready to
  * publish. Every function takes the owner's id from the session and only
  * touches that owner's rows. A prompt that is missing or someone else's is the
- * same 404. Nothing here sets `published`: review and publishing are issue 11.
+ * same 404. Submitting and publishing are in publishing.ts (issue 11).
  */
 
 const EDITABLE_REVISION_STATES = ["editing", "changes_requested"] as const;
@@ -44,10 +44,13 @@ export const SCOPE_WHERE: Record<LibraryScope, Prisma.PromptWhereInput> = {
 const revisionSelect = {
   title: true,
   summary: true,
+  lockedPreview: true,
   hub: { select: { name: true, isActive: true } },
   // Only whether a body exists: the prompt text is never read for a list.
   body: { select: { revisionId: true } },
 } satisfies Prisma.PromptRevisionSelect;
+
+const OPEN_REVISION_STATES = ["editing", "submitted", "changes_requested"] as const;
 
 const librarySelect = {
   id: true,
@@ -62,7 +65,25 @@ const librarySelect = {
   publishedRevision: { select: revisionSelect },
   // Newest revision in any state: an item in review has no editable one, but
   // still needs its title.
-  revisions: { orderBy: { version: "desc" }, take: 1, select: { ...revisionSelect, state: true } },
+  revisions: {
+    orderBy: { version: "desc" },
+    take: 1,
+    select: {
+      ...revisionSelect,
+      id: true,
+      state: true,
+      proposedAccess: true,
+      // The reviewer's latest note to the creator. Never the internal note.
+      reviewDecisions: {
+        where: { decision: { in: ["request_changes", "reject"] }, noteToAuthor: { not: null } },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { decision: true, noteToAuthor: true, createdAt: true },
+      },
+    },
+  },
+  archivedByStaff: true,
+  archiveReason: true,
 } satisfies Prisma.PromptSelect;
 
 type LibraryRow = Prisma.PromptGetPayload<{ select: typeof librarySelect }>;
@@ -72,7 +93,22 @@ function toItem(row: LibraryRow): LibraryItem {
   const stage = stageOf(row.status, row.visibility);
   const live = stage === "published" || stage === "archived";
   const revision = live ? (row.publishedRevision ?? latest) : latest;
-  const editable = latest !== null && (EDITABLE_REVISION_STATES as readonly string[]).includes(latest.state);
+  // A prompt in review is locked whatever its versions say.
+  const editable =
+    latest !== null &&
+    stage !== "in_review" &&
+    // A staff takedown freezes the prompt; an owner's own archive does not.
+    !row.archivedByStaff &&
+    (EDITABLE_REVISION_STATES as readonly string[]).includes(latest.state);
+  const open = latest !== null && (OPEN_REVISION_STATES as readonly string[]).includes(latest.state);
+  // An update is a newer version than the live one; a rejected one stays shown
+  // (with its note) until the owner starts another.
+  const update =
+    live && latest && latest.id !== row.publishedRevisionId && latest.state !== "approved" && latest.state !== "superseded"
+      ? latest.state
+      : null;
+  const decision = latest?.reviewDecisions[0];
+  const sentBack = latest?.state === "changes_requested" || latest?.state === "rejected";
   return {
     id: row.id,
     slug: row.slug,
@@ -82,20 +118,33 @@ function toItem(row: LibraryRow): LibraryItem {
     stage,
     hub: revision?.hub?.name ?? null,
     updatedAt: row.updatedAt.toISOString(),
-    // Editing a live prompt needs the publishing workflow (issue 11), and an
-    // item in review is locked until a reviewer decides.
-    editable: editable && !live && stage !== "in_review",
+    // The version being written: a draft, one sent back, or an update.
+    editable,
     viewable: row.publishedRevisionId !== null,
     deletable: (DELETABLE_STATUSES as readonly string[]).includes(row.status) && row.publishedRevisionId === null,
     missing:
-      (stage === "private" || stage === "ready") && latest
+      editable && latest
         ? missingForReady({
             summary: latest.summary,
             hasBody: Boolean(latest.body),
             hasActiveHub: Boolean(latest.hub?.isActive),
+            paid: (latest.proposedAccess ?? row.access) === "paid",
+            preview: latest.lockedPreview,
           })
         : [],
     stars: stage === "published" ? row.starCount : 0,
+    openRevisionId: open && latest ? latest.id : null,
+    update,
+    note:
+      sentBack && decision?.noteToAuthor
+        ? {
+            decision: decision.decision === "reject" ? "reject" : "request_changes",
+            text: decision.noteToAuthor,
+            at: decision.createdAt.toISOString(),
+          }
+        : null,
+    archivedByStaff: row.archivedByStaff,
+    archiveReason: row.archivedByStaff ? row.archiveReason : null,
   };
 }
 
@@ -210,9 +259,9 @@ export async function deletePrompt(ownerId: string, promptId: string): Promise<v
 }
 
 /**
- * Moves a draft between Private (`private`) and Ready to publish (`public`,
+ * Moves a draft between Private (`private`) and Ready to submit (`public`,
  * still a draft). Ready prompts are invisible to everyone else: every public
- * query also needs status `published`, which only review (issue 11) can set.
+ * query also needs status `published`, which only a reviewer's approval sets.
  */
 export async function setVisibility(
   ownerId: string,
@@ -226,6 +275,7 @@ export async function setVisibility(
       select: {
         status: true,
         visibility: true,
+        access: true,
         revisions: {
           where: { state: { in: [...EDITABLE_REVISION_STATES] } },
           orderBy: { version: "desc" },
@@ -245,6 +295,8 @@ export async function setVisibility(
             summary: revision.summary,
             hasBody: Boolean(revision.body),
             hasActiveHub: Boolean(revision.hub?.isActive),
+            paid: prompt.access === "paid",
+            preview: revision.lockedPreview,
           })
         : ["summary", "body", "hub"];
       if (missing.length) return { ok: false, missing };

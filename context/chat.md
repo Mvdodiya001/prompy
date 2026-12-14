@@ -142,3 +142,26 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   preview all use the same listing rule (public, published, owner not banned);
   typecheck and 137 unit tests pass. Only gap: the roadmap still said #10 was
   in review and that stars were browser demo data; fixed.
+
+- Issue #11 (publishing workflow) started in its own thread. Plan doc shared;
+  owner approved all seven recommended answers: rejection is final, price
+  changes on live prompts go through review, reviewers are `admin` users,
+  owners restore their own archives, notes are in-app only, 20 submissions a
+  day and 10 waiting, paid prompts need a public preview. Built with migration
+  `20261215000000_publishing_workflow` (tested on Neon test branch
+  `creator-dashboard`); review decisions are database functions for the admin
+  website. The seed script and tests now publish through submit and approve.
+  PR 38 opened. Owner approved the production migration: a Neon snapshot was
+  taken first (the project is at its 10-branch limit), then
+  `20261215000000_publishing_workflow` was applied; drift empty.
+- CodeRabbit left 11 comments on PR 38; owner asked to verify and fix the valid
+  ones. Fixed 9: the editor locks while submitting, the Drafts tile note counts
+  only Drafts, the approve note is documented as `note_to_author`, staff
+  takedowns freeze editing and submitting (withdraw and discard stay), saves
+  carry the version id (409 if another update is open), saving an update keeps
+  its other examples, and the daily submit count is checked and added inside
+  the submission (a retry of a submitted version is never refused). Left as a
+  known gap: the staff marker, which only a separate least-privilege app
+  database role can enforce. Owner then ruled that buyers keep access to a
+  paid prompt its owner unlists while nobody else sees it; built in PR 38.
+

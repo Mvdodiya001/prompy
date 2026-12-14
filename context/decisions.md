@@ -48,4 +48,13 @@ Newest last. Each entry: date, decision, reason, and where it is recorded.
 | 2026-12-14 | Starred items show in the dashboard Starred section and the owner-only profile Starred tab, one shared query | Owner's answer to the issue #10 plan | Issue #10 thread |
 | 2026-12-14 | Only star counts are public; who starred a prompt is never shown | Privacy | Issue #10 thread |
 | 2026-12-14 | Star rules are enforced twice: by the API and by the `star_guard` trigger; counts are kept per statement with prompt rows locked in id order | Second wall for the admin website; avoids a deadlock found while planning | Issue #10 plan |
+| 2026-12-14 | Publishing statuses: Draft, Submitted, Published, Changes requested, Rejected, Archived; visibility, price and status stay separate columns | Issue #11 | Issue #11 plan |
+| 2026-12-14 | A rejection is final; the owner can only delete the prompt (a rejected update leaves the live version up) | Owner approved the issue #11 plan | Issue #11 plan |
+| 2026-12-14 | Updates to a live prompt are a new version reviewed like a new prompt; the live version stays up until approval; a price or free/paid change waits for approval too (held on the version) | Owner approved the issue #11 plan | Issue #11 plan |
+| 2026-12-14 | Only a user with the `admin` role, not banned and not the prompt's owner, can decide a review; decisions happen only through database functions the admin website calls | Owner approved the issue #11 plan | Issue #11 plan |
+| 2026-12-14 | Owners archive and restore their own prompts without review; a staff takedown can only be reversed by staff | Owner approved the issue #11 plan | Issue #11 plan |
+| 2026-12-14 | When an owner unlists (archives) a paid prompt, people who bought it keep reading its approved version; everyone else gets not found. Staff takedowns are not covered | Owner's rule, agreed with the team | PR #38 review |
+| 2026-12-14 | Review notifications are in-app only (the reviewer's note on the dashboard and in the editor); no email | Owner approved the issue #11 plan | Issue #11 plan |
+| 2026-12-14 | Submission limits: 20 submissions a day and 10 waiting at once, per person | Owner approved the issue #11 plan | Issue #11 plan |
+| 2026-12-14 | Paid prompts need a public preview (up to 1,000 characters) before they can be submitted; the editor has a field for it | Owner approved the issue #11 plan | Issue #11 plan |
 | 2026-12-14 | The dashboard Starred section is live (`FEATURE_LIVE.starring` true); it lists starred items that are still publicly listed, and refreshes after you unstar | Issue #10 replaces the "not connected yet" notice from issue #12 | PR #36 |
