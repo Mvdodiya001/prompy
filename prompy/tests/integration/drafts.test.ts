@@ -11,7 +11,12 @@ process.env.SHOW_SAMPLE_CONTENT = "true";
 
 const { db } = await import("@/lib/db");
 const { createDraft, getOwnDraft, listEditorOptions, listOwnDrafts, updateDraft } = await import("@/lib/server/drafts");
-const { listPublicPrompts } = await import("@/lib/server/discovery");
+const { searchPublicPrompts } = await import("@/lib/server/search/hybrid");
+// Keyword search only: visibility checks must not depend on Cloudflare keys
+// in .env.local or on the network.
+(await import("@/lib/server/search/provider")).useEmbeddingClient(null);
+const publicSearch = (q: string) =>
+  searchPublicPrompts(parseBrowseParams(new URLSearchParams({ q })), { userId: `search-${q}` }, { showSamples: true });
 const { parseDraft } = await import("@/lib/drafts/validation");
 const { parseBrowseParams } = await import("@/lib/discovery/query");
 
@@ -112,7 +117,7 @@ describe("drafts against the database", () => {
 
   it("never shows a draft in public listings", async () => {
     await updateDraft(owner, id, draft({ body: "SECRET-BODY-" + run, access: "paid", price: "10" }));
-    const page = await listPublicPrompts(parseBrowseParams(new URLSearchParams(`q=${run}`)));
+    const page = await publicSearch(run);
     assert.equal(page.total, 0);
     assert.ok(!JSON.stringify(page).includes("SECRET-BODY"));
   });

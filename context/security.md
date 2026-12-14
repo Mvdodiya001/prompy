@@ -36,6 +36,18 @@ new work can avoid them up front.
       with a strict CSP and `nosniff`.
 - [ ] **Rate limits and abuse controls** for creation, reports, stars, checkout,
       search and auth.
+- [ ] **Search.** Index only published public text (`prompy_search_refresh`);
+      per-user search limits (120 a minute, 30 meaning-based); a daily embedding
+      budget; the cron route `/api/internal/search-index` is the only sign-in
+      exception for a server route and answers 404 without `CRON_SECRET`
+      (GET) or the separate `SEARCH_ADMIN_SECRET` (POST), constant-time
+      compare, secrets under 32 characters rejected; admin search functions
+      have EXECUTE revoked from PUBLIC and are granted to the admin role only;
+      every SECURITY DEFINER function sets `search_path = public, pg_temp`
+      (pg_temp last, so temporary tables cannot shadow real ones);
+      the indexer re-checks that a prompt is public and published before
+      sending its text to the provider; no model or provider names in user responses;
+      provider errors logged and stored without the token or response text.
 - [ ] **Secrets stay server-side**, by name only in docs.
 
 ## Bug classes found in review (CodeRabbit), with the fix pattern

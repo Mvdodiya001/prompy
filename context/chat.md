@@ -78,3 +78,30 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
 - **Context as a standing task.** Owner asked that `context/` be updated every
   time anything changes. Made it rule 4 in `rules.md`, added a PR template
   checklist and a root `CLAUDE.md`.
+
+## 2026-12-14
+
+- **Issue #9 (hybrid search).** Plan doc written first. Owner asked for a
+  production-grade algorithm: weighted Reciprocal Rank Fusion chosen. Owner ruled
+  out paid embedding models; plan moved to Cloudflare Workers AI's free plan, then
+  to Qwen3-Embedding-0.6B (owner's suggestion, higher benchmark score than bge-m3)
+  with bge-m3 as fallback. Owner asked that users never see which model embedded
+  a prompt while the admin website can. Plan approved; built on branch
+  `hybrid-search`, migration tested on a Neon test branch. Needed from the owner:
+  Cloudflare account ID and Workers AI token, `CRON_SECRET`, and approval before
+  the migration reaches production. Found while testing: production is missing
+  migration `20261213040000_follow_count_lock_order` from PR #29.
+- Owner asked whether uploads are embedded (yes, on publish as public, via
+  triggers and the job queue), why two vectors per prompt (so the bge-m3
+  fallback has vectors of its own model to compare with), and when the cron runs
+  (00:30 UTC daily). Owner asked that the admin panel can see all embedding jobs
+  and logs and trigger embedding: added an embedding log, a jobs view, re-index
+  and retry functions and an admin "run now" route.
+- Owner approved the production migration. Applied
+  `20261213040000_follow_count_lock_order`, `20261214000000_hybrid_search` and
+  `20261214010000_search_admin` to production (drift empty; 10 search rows and
+  10 embedding jobs queued). A Neon backup branch was taken first. The admin
+  role does not exist yet, so the admin grants wait for the admin website.
+- CodeRabbit left 16 comments on PR 33 (2 major, 13 minor, 1 trivial); owner
+  asked to evaluate and fix. All 16 were valid and fixed, with regression tests.
+  The owner has set the search env vars in Vercel.
