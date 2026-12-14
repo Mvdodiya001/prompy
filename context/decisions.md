@@ -53,6 +53,7 @@ Newest last. Each entry: date, decision, reason, and where it is recorded.
 | 2026-12-14 | Updates to a live prompt are a new version reviewed like a new prompt; the live version stays up until approval; a price or free/paid change waits for approval too (held on the version) | Owner approved the issue #11 plan | Issue #11 plan |
 | 2026-12-14 | Only a user with the `admin` role, not banned and not the prompt's owner, can decide a review; decisions happen only through database functions the admin website calls | Owner approved the issue #11 plan | Issue #11 plan |
 | 2026-12-14 | Owners archive and restore their own prompts without review; a staff takedown can only be reversed by staff | Owner approved the issue #11 plan | Issue #11 plan |
+| 2026-12-14 | When an owner unlists (archives) a paid prompt, people who bought it keep reading its approved version; everyone else gets not found. Staff takedowns are not covered | Owner's rule, agreed with the team | PR #38 review |
 | 2026-12-14 | Review notifications are in-app only (the reviewer's note on the dashboard and in the editor); no email | Owner approved the issue #11 plan | Issue #11 plan |
 | 2026-12-14 | Submission limits: 20 submissions a day and 10 waiting at once, per person | Owner approved the issue #11 plan | Issue #11 plan |
 | 2026-12-14 | Paid prompts need a public preview (up to 1,000 characters) before they can be submitted; the editor has a field for it | Owner approved the issue #11 plan | Issue #11 plan |

@@ -93,7 +93,7 @@ All owner-only through `withAuth`; the same 404 for a missing, malformed or some
 - `POST /api/me/prompts/:id/submit` with `{"revisionId"}` submits a draft, a version sent back with changes, or an update. 422 with `missing` fields when incomplete (description, prompt text, active hub, and a public preview for paid prompts); 409 when the version is no longer the open one; 429 past 20 submissions a day or 10 waiting.
 - `POST /api/me/prompts/:id/withdraw` with `{"revisionId"}` takes a version back out of review (409 once a reviewer has decided).
 - `POST /api/me/prompts/:id/update` starts an update of a published or archived prompt (a copy of the live version) and returns its `revisionId`; it answers the same id when one is already open. `DELETE` with `{"revisionId"}` discards an update that is not in review. The live version stays listed until approval.
-- `POST /api/me/prompts/:id/archive` and `/restore` unlist and relist the owner's own published prompt. A staff takedown cannot be restored here (409).
+- `POST /api/me/prompts/:id/archive` and `/restore` unlist and relist the owner's own published prompt. A staff takedown cannot be restored here (409). While unlisted by its owner, a paid prompt stays readable (details page and `GET /api/prompts/:slug`) to buyers with an active entitlement, at its approved version; everyone else gets 404 and it is out of discovery.
 - The library rows and `GET /api/me/prompts/:id` carry the open version id, its update state, and the latest note to the creator; internal reviewer notes are never returned.
 - Decisions are made by the admin website through database functions; see `docs/review-admin.md`.
 

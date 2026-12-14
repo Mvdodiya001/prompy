@@ -13,6 +13,8 @@ export type ListingState = {
   publishedRevisionId: string | null;
   publishedAt: Date | null;
   isSeed: boolean;
+  /** Taken down by staff (not just unlisted by its owner). */
+  archivedByStaff?: boolean;
   /** Null after the owner's account is deleted. */
   owner: { banned: boolean | null; banExpires: Date | null } | null;
 };
@@ -46,6 +48,22 @@ export function canViewListing(
   showSamples: boolean,
 ): boolean {
   return isPubliclyListed(listing, showSamples) || isOwner(listing.ownerId, viewerId);
+}
+
+/**
+ * A paid prompt its owner unlisted (archived) stays readable to people who
+ * bought it, at its approved version, while nobody else can find or open it.
+ * The caller still checks the viewer's active entitlement. Staff takedowns
+ * are not covered.
+ */
+export function keepsBuyerAccess(listing: ListingState & { access: Access }): boolean {
+  return (
+    listing.access === "paid" &&
+    listing.status === "archived" &&
+    !listing.archivedByStaff &&
+    listing.publishedRevisionId !== null &&
+    listing.publishedAt !== null
+  );
 }
 
 /**

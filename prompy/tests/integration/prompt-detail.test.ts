@@ -157,6 +157,20 @@ describe("prompt details against the database", () => {
     }
   });
 
+  it("keeps the buyer's access after the owner unlists it, and nobody else's", async () => {
+    const paidId = (await db.prompt.findUniqueOrThrow({ where: { slug: slugs.paid } })).id;
+    await db.prompt.update({ where: { id: paidId }, data: { status: "archived", archivedAt: new Date() } });
+    try {
+      const bought = await getPromptDetail(slugs.paid, users.buyer);
+      assert.equal(bought?.locked, false);
+      assert.ok(JSON.stringify(bought).includes(SECRET));
+      assert.equal(await getPromptDetail(slugs.paid, users.visitor), null);
+      assert.equal(await getPromptDetail(slugs.paid, null), null);
+    } finally {
+      await db.prompt.update({ where: { id: paidId }, data: { status: "published", archivedAt: null } });
+    }
+  });
+
   it("locks the prompt again once the entitlement is revoked", async () => {
     await db.entitlement.updateMany({
       where: { buyerId: users.buyer },

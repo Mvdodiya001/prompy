@@ -35,6 +35,7 @@ export const listingSelect = {
   publishedAt: true,
   starCount: true,
   isSeed: true,
+  archivedByStaff: true,
   owner: {
     select: {
       name: true,

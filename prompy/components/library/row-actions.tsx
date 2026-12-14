@@ -32,7 +32,7 @@ const DIALOG: Record<Exclude<Confirming, null>, { title: string; confirm: string
     title: "Archive this prompt?",
     confirm: "Archive",
     text: (title) =>
-      `“${title}” stops being listed, in search and on your profile. Its stars are kept, and you can restore it later.`,
+      `“${title}” stops being listed, in search and on your profile. Its stars are kept, people who bought it can still open it, and you can restore it later.`,
   },
   discard: {
     title: "Discard this update?",

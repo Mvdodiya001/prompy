@@ -53,9 +53,6 @@ against GitHub on 2026-12-13, after PRs #29, #30 and #31 merged.
 - The app connects as the database owner role, so the database cannot tell
   app queries from review functions: the review triggers stop mistakes, not a
   stolen app credential. A separate least-privilege app role is a follow-up.
-- After an owner archives a paid prompt, buyers lose access to it until it is
-  restored; issue #14 (paid access) should let entitled buyers keep reading the
-  approved version. No purchases exist yet.
 - Review decisions (approve, request changes, reject, take down) exist only as
   database functions until the admin website (#16) calls them; until then a
   submitted prompt waits in review unless staff run the functions directly

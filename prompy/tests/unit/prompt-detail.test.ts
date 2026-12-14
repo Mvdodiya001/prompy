@@ -4,6 +4,7 @@ import {
   canReadPromptText,
   canViewListing,
   isPubliclyListed,
+  keepsBuyerAccess,
   type ListingState,
 } from "@/lib/prompt-detail/access";
 import { formatPrice } from "@/lib/config";
@@ -50,6 +51,7 @@ const listing = (access: "free" | "paid"): ListingRow => ({
   publishedAt: new Date("2026-12-10T09:00:00Z"),
   starCount: 4,
   isSeed: false,
+  archivedByStaff: false,
   owner: { name: "Account", banned: false, banExpires: null, profile: { handle: "maya", displayName: "Maya Shah", isOfficial: false, avatarSeed: "MayaSeed01", avatarKey: null, avatarVersion: null } },
 });
 
@@ -291,5 +293,22 @@ describe("price display", () => {
     assert.equal(formatPrice(1999, "INR"), "₹19.99");
     assert.equal(formatPrice(2000, "INR"), "₹20");
     assert.equal(formatPrice(49900, "INR"), "₹499");
+  });
+});
+
+describe("keepsBuyerAccess", () => {
+  const archived = { ...published, status: "archived" as const, access: "paid" as const };
+  it("keeps buyers on a paid prompt its owner unlisted", () => {
+    assert.equal(keepsBuyerAccess(archived), true);
+    assert.equal(keepsBuyerAccess({ ...archived, visibility: "private" }), true);
+    // Still hidden from everyone else.
+    assert.equal(canViewListing(archived, "someone-else", true), false);
+  });
+
+  it("does not cover free prompts, staff takedowns or prompts never published", () => {
+    assert.equal(keepsBuyerAccess({ ...archived, access: "free" }), false);
+    assert.equal(keepsBuyerAccess({ ...archived, archivedByStaff: true }), false);
+    assert.equal(keepsBuyerAccess({ ...archived, publishedRevisionId: null, publishedAt: null }), false);
+    assert.equal(keepsBuyerAccess({ ...archived, status: "draft" }), false);
   });
 });

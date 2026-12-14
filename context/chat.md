@@ -160,7 +160,8 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   takedowns freeze editing and submitting (withdraw and discard stay), saves
   carry the version id (409 if another update is open), saving an update keeps
   its other examples, and the daily submit count is checked and added inside
-  the submission (a retry of a submitted version is never refused). Left as
-  known gaps: buyers' access after an owner archive (issue #14) and the staff
-  marker, which only a separate least-privilege app database role can enforce.
+  the submission (a retry of a submitted version is never refused). Left as a
+  known gap: the staff marker, which only a separate least-privilege app
+  database role can enforce. Owner then ruled that buyers keep access to a
+  paid prompt its owner unlists while nobody else sees it; built in PR 38.
 

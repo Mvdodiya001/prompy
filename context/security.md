@@ -63,6 +63,8 @@ new work can avoid them up front.
       is an unbanned `admin` who does not own the prompt, lock the prompt then
       the version, and refuse stale decisions. Submissions: 20 a day and 10
       waiting per person. Internal review notes are never sent to the owner.
+      Buyers with an active entitlement keep reading an owner-archived paid
+      prompt, at its published (approved) version only, never an update.
 - [ ] **Secrets stay server-side**, by name only in docs.
 
 ## Bug classes found in review (CodeRabbit), with the fix pattern
