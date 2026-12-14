@@ -10,6 +10,7 @@ config({ quiet: true });
 process.env.SHOW_SAMPLE_CONTENT = "false";
 
 const { db } = await import("@/lib/db");
+const { publishForTest } = await import("../support/workflow");
 const { starPrompt, unstarPrompt, starredIdsFor, withViewerStars } = await import("@/lib/server/stars");
 const { addToWindow, readWindow } = await import("@/lib/server/rate-limit");
 const { listOwnStarred } = await import("@/lib/server/dashboard");
@@ -51,21 +52,14 @@ async function makePrompt({ owner, state = "published", seed = false, title = `S
     data: { promptId: prompt.id, version: 1, authorId: owner, title, body: { create: { body: "body" } } },
   });
   if (state === "draft") return prompt.id;
-  const now = new Date();
-  await db.promptRevision.update({
-    where: { id: revision.id },
-    data: { state: "approved", submittedAt: now, approvedAt: now },
-  });
-  await db.prompt.update({
-    where: { id: prompt.id },
-    data: {
-      // A private prompt is never "published" (prompt_private_status).
-      visibility: state === "private" ? "private" : "public",
-      status: state === "published" ? "published" : "archived",
-      publishedRevisionId: revision.id,
-      publishedAt: now,
-    },
-  });
+  await publishForTest(db, prompt.id, revision.id);
+  if (state !== "published") {
+    // Unlisted by its owner; a private prompt is never "published" (prompt_private_status).
+    await db.prompt.update({
+      where: { id: prompt.id },
+      data: { status: "archived", visibility: state === "private" ? "private" : "public" },
+    });
+  }
   return prompt.id;
 }
 

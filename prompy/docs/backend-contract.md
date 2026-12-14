@@ -53,7 +53,7 @@ Before enabling paid sales, decide the provider, supported countries/currencies,
 
 ## Drafts API (issue 5)
 
-`POST /api/me/prompts` creates a private draft, `GET /api/me/prompts` lists the caller's drafts (titles only), `GET` and `PATCH /api/me/prompts/:id` read and save one draft. All require a verified session and take the owner from it. A draft that is missing or owned by someone else is a 404. Only the owner endpoints return prompt text. Submitting for review and publishing are separate (issue 11).
+`POST /api/me/prompts` creates a private draft, `GET /api/me/prompts` lists the caller's drafts (titles only), `GET` and `PATCH /api/me/prompts/:id` read and save one draft. All require a verified session and take the owner from it. A draft that is missing or owned by someone else is a 404. Only the owner endpoints return prompt text. Submitting for review and publishing are separate (issue 11, below).
 
 ## Profiles API (issue 7)
 
@@ -75,16 +75,27 @@ Who follows whom is stored for the separate admin website only; this app shows c
 The library lives in the dashboard (`/dashboard`, `/dashboard/<section>`; old `/library` links redirect). The dashboard never takes a user id or handle from the URL: it always reads the signed-in user from the session. Its own-work lists split every prompt into exactly one list by status:
 
 - **Private**: `status = draft`, `visibility = private`.
-- **Drafts**: on the way to publishing: `status = draft` with `visibility = public` (Ready to publish), `submitted` (In review), `changes_requested`, `rejected` (Not approved).
+- **Drafts**: on the way to publishing: `status = draft` with `visibility = public` (Ready to submit), `submitted` (In review), `changes_requested`, `rejected` (Not approved).
 - **Published**: `published`, plus `archived` (no longer listed, owner only).
 
 **Starred** and **Purchases** list every kind (prompts, skills, workflows) from the `star` and active `entitlement` rows, using the same owner-checked queries as the profile tabs. Starred lists only items that are still public. Starring is live (issue 10); until issue 15 lands, Purchases says buying is not connected yet.
 
 - `GET /api/me/library?scope=private|drafts|published&limit=&cursor=` returns one page (titles and metadata, never prompt text) plus counts. `limit` is a whole number capped at 50; `scope`, `limit` and `cursor` may each appear once; anything invalid is a 400.
 - `DELETE /api/me/prompts/:id` permanently deletes a prompt that was never published and has no order or entitlement. Otherwise 409.
-- `POST /api/me/prompts/:id/visibility` with `{"visibility":"public"|"private"}` moves a draft between Private and Ready to publish. Marking ready needs a description, prompt text and an active hub (422 with the missing fields otherwise).
+- `POST /api/me/prompts/:id/visibility` with `{"visibility":"public"|"private"}` moves a draft between Private and Ready to submit. Marking ready needs a description, prompt text and an active hub (422 with the missing fields otherwise).
 
-A missing prompt, a malformed id and someone else's prompt all return the same 404. Edit, delete and visibility changes lock the prompt row first, so they run one at a time. "Ready to publish" does not make a prompt public: every public query also requires `status = published`, which only the review workflow (issue 11) can set.
+A missing prompt, a malformed id and someone else's prompt all return the same 404. Edit, delete and visibility changes lock the prompt row first, so they run one at a time. "Ready to submit" does not make a prompt public: every public query also requires `status = published`, which only a reviewer's approval sets.
+
+## Publishing workflow API (issue 11)
+
+All owner-only through `withAuth`; the same 404 for a missing, malformed or someone else's prompt. Bodies are at most 256 bytes.
+
+- `POST /api/me/prompts/:id/submit` with `{"revisionId"}` submits a draft, a version sent back with changes, or an update. 422 with `missing` fields when incomplete (description, prompt text, active hub, and a public preview for paid prompts); 409 when the version is no longer the open one; 429 past 20 submissions a day or 10 waiting.
+- `POST /api/me/prompts/:id/withdraw` with `{"revisionId"}` takes a version back out of review (409 once a reviewer has decided).
+- `POST /api/me/prompts/:id/update` starts an update of a published or archived prompt (a copy of the live version) and returns its `revisionId`; it answers the same id when one is already open. `DELETE` with `{"revisionId"}` discards an update that is not in review. The live version stays listed until approval.
+- `POST /api/me/prompts/:id/archive` and `/restore` unlist and relist the owner's own published prompt. A staff takedown cannot be restored here (409).
+- The library rows and `GET /api/me/prompts/:id` carry the open version id, its update state, and the latest note to the creator; internal reviewer notes are never returned.
+- Decisions are made by the admin website through database functions; see `docs/review-admin.md`.
 
 ## Starring (issue 10)
 

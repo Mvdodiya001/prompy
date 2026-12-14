@@ -28,7 +28,7 @@ export type LibraryStage =
 
 export const STAGE_LABEL: Record<LibraryStage, string> = {
   private: "Private",
-  ready: "Ready to publish",
+  ready: "Ready to submit",
   in_review: "In review",
   changes_requested: "Changes requested",
   not_approved: "Not approved",
@@ -61,8 +61,21 @@ export function scopeOfStage(stage: LibraryStage): LibraryScope {
   return "drafts";
 }
 
-/** What a prompt still needs before it can be marked ready to publish. */
-export type MissingField = "summary" | "body" | "hub";
+/** What a prompt still needs before it can be submitted for review. */
+export type MissingField = "summary" | "body" | "hub" | "preview";
+
+/**
+ * A published (or archived) prompt's open or last update, as the owner sees it.
+ * Null when there is none, or the newest version is the live one.
+ */
+export type UpdateState = "editing" | "submitted" | "changes_requested" | "rejected";
+
+/** A reviewer's note to the creator (never the internal note). */
+export type ReviewNote = {
+  decision: "request_changes" | "reject";
+  text: string;
+  at: string;
+};
 
 /** One row in the library. Titles and metadata only, never prompt text. */
 export type LibraryItem = {
@@ -81,10 +94,24 @@ export type LibraryItem = {
   viewable: boolean;
   /** May be offered for deletion. The server re-checks orders and entitlements. */
   deletable: boolean;
-  /** Only filled for private and ready drafts. Empty means it can be marked ready. */
+  /** Filled for anything that can be submitted. Empty means it can be. */
   missing: MissingField[];
   /** Stars on a published item (0 for anything else). */
   stars: number;
+  /**
+   * The version being written or reviewed (editing, submitted or changes
+   * requested), or null. Actions send it so a stale page cannot act on the
+   * wrong version.
+   */
+  openRevisionId: string | null;
+  /** For published and archived items: the state of an update, if any. */
+  update: UpdateState | null;
+  /** The reviewer's note on the newest version, when it was sent back or rejected. */
+  note: ReviewNote | null;
+  /** Staff took this listing down; only staff can restore it. */
+  archivedByStaff: boolean;
+  /** Staff's reason for a takedown, shown to the owner. */
+  archiveReason: string | null;
 };
 
 export type LibraryPage = {

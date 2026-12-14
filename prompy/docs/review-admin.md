@@ -1,0 +1,95 @@
+# Reviewing prompts from the admin website
+
+Prompy's review decisions are made on the separate admin website, which shares
+this app's Neon database. This app has no review screens and no route that
+publishes, approves, rejects or takes a prompt down. Every decision goes through
+the database functions below, added by migration
+`20261215000000_publishing_workflow` (issue 11). The database refuses any other
+way of making these changes, whoever sends them.
+
+## What creators do in this app
+
+| Creator action | Status change | Route |
+| --- | --- | --- |
+| Submit a draft | `draft` → `submitted` (visibility becomes `public`, still unlisted) | `POST /api/me/prompts/<id>/submit` |
+| Withdraw before a decision | `submitted` → `draft` | `POST /api/me/prompts/<id>/withdraw` |
+| Resubmit after changes were requested | `changes_requested` → `submitted` | `POST /api/me/prompts/<id>/submit` |
+| Start, or discard, an update of a live prompt | new `editing` version; the prompt stays `published` | `POST` / `DELETE /api/me/prompts/<id>/update` |
+| Archive their own prompt | `published` → `archived` | `POST /api/me/prompts/<id>/archive` |
+| Restore their own archive | `archived` → `published` (not after a staff takedown) | `POST /api/me/prompts/<id>/restore` |
+
+Limits: 20 submissions a day and 10 versions waiting at once, per person. Paid
+prompts need a public preview (`locked_preview`, up to 1,000 characters) before
+they can be submitted.
+
+## Reading the queue
+
+- `review_queue`: one row per version waiting for a decision (`state =
+  'submitted'`), oldest `submitted_at` first is the fair order. `is_update` is
+  true for an update of a live prompt. `access`, `price_minor` and `currency`
+  show what the prompt will cost once approved (a proposed price change is
+  included). `owner_banned` flags creators who are banned right now.
+- The prompt text is in `prompt_revision_body` (and `prompt_variant_body` for
+  model-specific versions), keyed by `revision_id`. Examples are in `example`.
+- `review_history`: every decision, with the reviewer, the note shown to the
+  creator (`note_to_author`) and the staff-only `internal_note`.
+
+## Making a decision
+
+All functions take the reviewer's user id (`user.id`). The reviewer must have
+the `admin` role, must not be actively banned and must not own the prompt.
+
+| Function | Effect |
+| --- | --- |
+| `prompy_review_approve(revision_id, reviewer_id, internal_note default null)` | First version: the prompt becomes `published` and listed. Update: the new version replaces the live one (the old one becomes `superseded`), and a proposed price takes effect. The first publish date is kept. Returns the prompt's status. |
+| `prompy_review_request_changes(revision_id, reviewer_id, note_to_author, internal_note default null)` | The creator sees the note and can edit and resubmit. An update leaves the live version up. |
+| `prompy_review_reject(revision_id, reviewer_id, note_to_author, internal_note default null)` | Final. A first version becomes `rejected` (the creator can only delete it). A rejected update leaves the live version up; the creator may start a new update. |
+| `prompy_moderation_archive(prompt_id, reviewer_id, reason)` | Takes a published prompt down (`archived`, `archived_by_staff = true`). The creator sees the reason and cannot restore it or start an update. |
+| `prompy_moderation_restore(prompt_id, reviewer_id)` | Lists a staff takedown again. |
+
+Notes to the creator are required for request changes, reject and takedowns,
+and are limited to 2,000 characters (reasons: 500). Each call writes a
+`review_decision` row (except takedowns) and an `audit_log` row.
+
+Each function locks the prompt, then the version, so two reviewers, or a
+reviewer and a withdrawing creator, cannot both win. Show these errors as plain
+messages instead of retrying:
+
+| Error message starts with | Meaning |
+| --- | --- |
+| `prompy_review_stale` | Someone else already decided, or the creator withdrew it. Reload the queue. |
+| `prompy_review_not_found` | No such version or prompt. |
+| `prompy_review_not_staff` | The reviewer id is not an unbanned admin. |
+| `prompy_review_self` | Reviewers cannot decide on their own prompts. |
+| `prompy_review_note_required` / `prompy_review_note_too_long` | Fix the note. |
+
+## Database role for the admin website
+
+Grant the admin role only what it needs. It should not get UPDATE on `prompt`
+or `prompt_revision`: the functions make those changes.
+
+```sql
+GRANT SELECT ON "review_queue", "review_history" TO <admin_role>;
+GRANT SELECT ON "prompt_revision_body", "prompt_variant_body", "example" TO <admin_role>;
+GRANT EXECUTE ON FUNCTION
+  "prompy_review_approve"(uuid, text, text),
+  "prompy_review_request_changes"(uuid, text, text, text),
+  "prompy_review_reject"(uuid, text, text, text),
+  "prompy_moderation_archive"(uuid, text, text),
+  "prompy_moderation_restore"(uuid, text)
+TO <admin_role>;
+```
+
+## Rules the database enforces for everyone
+
+- Only these prompt moves: `draft` → `submitted`, `submitted` → `draft`,
+  `changes_requested` → `submitted`, `published` ↔ `archived` by the owner
+  (not after a staff takedown); reviewer moves only inside the functions above.
+  A new prompt must start as a draft.
+- Only these version moves: `editing` → `submitted` → `editing` (withdraw),
+  `changes_requested` → `submitted`; approve, request changes, reject and
+  supersede only inside the functions. A new version starts as `editing`.
+- At most one open version (editing, submitted or changes requested) per prompt.
+- A `review_decision` row must match the version's state and can only be
+  written by the functions.
+- Search rows, star rules and counts follow every move automatically.

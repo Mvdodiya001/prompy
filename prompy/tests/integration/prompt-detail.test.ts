@@ -9,6 +9,7 @@ config({ path: ".env.local", quiet: true });
 config({ quiet: true });
 
 const { db } = await import("@/lib/db");
+const { publishForTest } = await import("../support/workflow");
 const { getPromptDetail } = await import("@/lib/server/prompt-detail");
 
 const run = randomUUID().slice(0, 8);
@@ -78,15 +79,7 @@ async function makePrompt(options: {
     });
   }
   if (options.publish) {
-    const now = new Date();
-    await db.promptRevision.update({
-      where: { id: revision.id },
-      data: { state: "approved", submittedAt: now, approvedAt: now },
-    });
-    await db.prompt.update({
-      where: { id: prompt.id },
-      data: { visibility: "public", status: "published", publishedRevisionId: revision.id, publishedAt: now },
-    });
+    await publishForTest(db, prompt.id, revision.id);
   }
   return { promptId: prompt.id, revisionId: revision.id };
 }
@@ -186,12 +179,17 @@ describe("prompt details against the database", () => {
     assert.equal(await getPromptDetail(`missing-${run}`, users.owner), null);
   });
 
+  // A prompt has at most one open version, so each scratch version gets its own draft prompt.
+  const scratchRevision = async (title: string) => {
+    const prompt = await db.prompt.create({
+      data: { slug: `zz-detail-scratch-${run}-${randomUUID().slice(0, 6)}`, ownerId: users.owner },
+    });
+    promptIds.push(prompt.id);
+    return db.promptRevision.create({ data: { promptId: prompt.id, version: 1, title } });
+  };
+
   it("never lets a variant or its body move to another parent", async () => {
-    const [a, b] = await Promise.all(
-      [97, 98].map((version) =>
-        db.promptRevision.create({ data: { promptId: promptIds[0]!, version, title: "Move check" } }),
-      ),
-    );
+    const [a, b] = await Promise.all(["Move check", "Move check"].map(scratchRevision));
     const variant = await db.promptVariant.create({
       data: { revisionId: a!.id, modelName: "GPT-5", body: { create: { body: "Text" } } },
     });
@@ -208,9 +206,7 @@ describe("prompt details against the database", () => {
   });
 
   it("rejects a non-https output link in the database itself", async () => {
-    const revision = await db.promptRevision.create({
-      data: { promptId: promptIds[0]!, version: 99, title: "Link check" },
-    });
+    const revision = await scratchRevision("Link check");
     await assert.rejects(
       db.example.create({
         data: { revisionId: revision.id, output: "x", outputUrl: "javascript:alert(1)" },

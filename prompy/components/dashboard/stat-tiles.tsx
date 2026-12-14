@@ -22,7 +22,11 @@ export function StatTiles({ frame, overview }: { frame: DashboardFrame; overview
     {
       label: "Drafts",
       value: inProgress,
-      note: stages.in_review ? `${n(stages.in_review)} in review` : `${n(stages.ready)} ready to publish`,
+      note: overview.attention
+        ? `${n(overview.attention)} need${overview.attention === 1 ? "s" : ""} your attention`
+        : stages.in_review
+          ? `${n(stages.in_review)} in review`
+          : `${n(stages.ready)} ready to submit`,
       href: sectionHref("drafts"),
     },
     { label: "Private", value: counts.private, note: "Only you can see these", href: sectionHref("private") },

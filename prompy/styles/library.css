@@ -50,6 +50,25 @@
 .row-hint:empty {
   display: none;
 }
+/* A reviewer's note to the creator, or the reason for a takedown. */
+.review-note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-left: 3px solid #dcb7ad;
+  border-radius: 6px;
+  background: #f6e8e4;
+  color: #4a2a24;
+  font-size: 13px;
+}
+.review-note b {
+  display: block;
+  margin-bottom: 4px;
+}
+.review-note p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .library-pager {
   display: flex;
   justify-content: space-between;

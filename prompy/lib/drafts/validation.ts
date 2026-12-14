@@ -56,6 +56,9 @@ export function parseDraft(input: unknown): ParseResult {
   const attribution = text(raw.attribution).trim();
   tooLong("attribution", attribution, LIMITS.attribution, "The source");
 
+  const preview = text(raw.preview).trim();
+  tooLong("preview", preview, LIMITS.preview, "The public preview");
+
   const exampleInput = text(raw.exampleInput).trim();
   const exampleOutput = text(raw.exampleOutput).trim();
   const exampleModel = text(raw.exampleModel).trim();
@@ -107,7 +110,7 @@ export function parseDraft(input: unknown): ParseResult {
   return {
     ok: true,
     values: {
-      title, summary, body, usageInstructions, requirements, limitations, attribution,
+      title, summary, body, usageInstructions, requirements, limitations, attribution, preview,
       exampleInput, exampleOutput, exampleModel, language, access, priceMinor,
       hubSlug: hub || null, tags, aiTools,
     },

@@ -10,6 +10,7 @@ config({ quiet: true });
 process.env.SHOW_SAMPLE_CONTENT = "false";
 
 const { db } = await import("@/lib/db");
+const { publishForTest } = await import("../support/workflow");
 const { ensureProfile, getOwnProfile, updateOwnProfile } = await import("@/lib/server/profiles");
 const { follow, unfollow } = await import("@/lib/server/follows");
 const { getPublicProfile, listCollection, listTopPerforming, listCreators, CREATORS_MAX_PAGE } = await import("@/lib/server/public-profiles");
@@ -45,15 +46,7 @@ async function makePrompt(options: {
     },
   });
   if (options.publish) {
-    const now = new Date();
-    await db.promptRevision.update({
-      where: { id: revision.id },
-      data: { state: "approved", submittedAt: now, approvedAt: now },
-    });
-    await db.prompt.update({
-      where: { id: prompt.id },
-      data: { visibility: "public", status: "published", publishedRevisionId: revision.id, publishedAt: now },
-    });
+    await publishForTest(db, prompt.id, revision.id);
   }
   for (const userId of options.stars ?? []) await db.star.create({ data: { userId, promptId: prompt.id } });
   return prompt.id;

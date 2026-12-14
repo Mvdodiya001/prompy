@@ -1,4 +1,5 @@
 import { DraftEditor } from "@/components/create/draft-editor";
+import { WorkflowPanel } from "@/components/create/workflow-panel";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EMPTY_DRAFT, type DraftRecord } from "@/lib/drafts/types";
 import { requireSession } from "@/lib/auth/session";
@@ -36,12 +37,13 @@ export default async function CreatePage({
       <div className="page-heading compact">
         <span className="eyebrow">PROMPY CREATOR STUDIO</span>
         <h1>
-          {editId ? "Edit your draft" : "Share what works"}
+          {!editId ? "Share what works" : draft?.workflow.isUpdate ? "Update your prompt" : "Edit your draft"}
           <em>.</em>
         </h1>
         <p>
-          Write a prompt, add a saved example and a price if you like, and
-          preview it. Drafts are private and save as you type.
+          {draft?.workflow.isUpdate
+            ? "Change the listing, text, example or price. The live version stays up until a reviewer approves your update."
+            : "Write a prompt, add a saved example and a price if you like, and preview it. Drafts are private and save as you type."}
         </p>
       </div>
       {editId && !draft ? (
@@ -51,11 +53,16 @@ export default async function CreatePage({
           href="/create"
           action="Start a new draft"
         />
+      ) : draft?.workflow.revisionState === "submitted" ? (
+        // In review: read-only until the owner withdraws it or a reviewer decides.
+        <div className="editor-locked">
+          <WorkflowPanel promptId={draft.id} workflow={draft.workflow} />
+        </div>
       ) : (
         <DraftEditor
           // A different draft is a different editor: reset its state.
           key={draft?.id ?? "new"}
-          initial={{ id: draft?.id ?? null, fields: draft?.fields ?? EMPTY_DRAFT }}
+          initial={{ id: draft?.id ?? null, fields: draft?.fields ?? EMPTY_DRAFT, workflow: draft?.workflow ?? null }}
           initialDrafts={drafts}
           options={options}
         />

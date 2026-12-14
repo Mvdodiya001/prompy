@@ -142,3 +142,13 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   preview all use the same listing rule (public, published, owner not banned);
   typecheck and 137 unit tests pass. Only gap: the roadmap still said #10 was
   in review and that stars were browser demo data; fixed.
+
+- Issue #11 (publishing workflow) started in its own thread. Plan doc shared;
+  owner approved all seven recommended answers: rejection is final, price
+  changes on live prompts go through review, reviewers are `admin` users,
+  owners restore their own archives, notes are in-app only, 20 submissions a
+  day and 10 waiting, paid prompts need a public preview. Built with migration
+  `20261215000000_publishing_workflow` (tested on Neon test branch
+  `creator-dashboard`); review decisions are database functions for the admin
+  website. The seed script and tests now publish through submit and approve.
+  Production needs the owner's OK for the migration.

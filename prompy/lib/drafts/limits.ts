@@ -5,6 +5,7 @@ export const LIMITS = {
   body: 20000, // prompt_revision_body_length
   longText: 2000, // usage instructions, requirements, limitations
   attribution: 300,
+  preview: 1000, // prompt_revision_locked_preview_length
   example: 8000,
   exampleModel: 60,
   tags: 8,
