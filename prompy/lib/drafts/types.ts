@@ -42,6 +42,8 @@ export type DraftWorkflow = {
   revisionState: "editing" | "submitted" | "changes_requested";
   /** An update of a published prompt (the live version stays up). */
   isUpdate: boolean;
+  /** Taken down by staff: read-only; an open update can only be withdrawn or discarded. */
+  takenDown: boolean;
   /** The reviewer's note when changes were requested. */
   note: ReviewNote | null;
   /** What is still needed before it can be submitted. */

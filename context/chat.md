@@ -154,3 +154,13 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   PR 38 opened. Owner approved the production migration: a Neon snapshot was
   taken first (the project is at its 10-branch limit), then
   `20261215000000_publishing_workflow` was applied; drift empty.
+- CodeRabbit left 11 comments on PR 38; owner asked to verify and fix the valid
+  ones. Fixed 9: the editor locks while submitting, the Drafts tile note counts
+  only Drafts, the approve note is documented as `note_to_author`, staff
+  takedowns freeze editing and submitting (withdraw and discard stay), saves
+  carry the version id (409 if another update is open), saving an update keeps
+  its other examples, and the daily submit count is checked and added inside
+  the submission (a retry of a submitted version is never refused). Left as
+  known gaps: buyers' access after an owner archive (issue #14) and the staff
+  marker, which only a separate least-privilege app database role can enforce.
+

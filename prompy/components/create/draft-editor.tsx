@@ -36,9 +36,11 @@ export function DraftEditor({
   const [drafts, setDrafts] = useState(initialDrafts);
   const [view, setView] = useState<EditorView>("edit");
   const [workflow, setWorkflow] = useState(initial.workflow);
+  // True while a submission saves and sends: the form is read-only meanwhile.
+  const [submitting, setSubmitting] = useState(false);
   // The latest saved workflow, read right after a save (state would lag a render).
   const workflowRef = useRef(initial.workflow);
-  const { fields, errors, state, dirty, draftId, update, saveNow } = useDraftEditor(initial, (saved) => {
+  const { fields, errors, state, dirty, draftId, update, saveNow } = useDraftEditor({ ...initial, revisionId: initial.workflow?.revisionId ?? null }, (saved) => {
     workflowRef.current = saved.workflow;
     setWorkflow(saved.workflow);
     // An update is not a draft: the drafts list shows drafts only.
@@ -72,24 +74,27 @@ export function DraftEditor({
             void saveNow();
           }}
         >
-          <EditorTabs view={view} onChange={setView}>
-            {view === "preview" ? (
-              <PreviewPanel fields={fields} hubName={options.hubs.find((hub) => hub.slug === fields.hub)?.name} />
-            ) : (
-              <>
-                <FoundationsSection {...sectionProps} options={options} />
-                <PromptSection {...sectionProps} />
-                <ExampleSection {...sectionProps} options={options} />
-                <AccessSection {...sectionProps} />
-              </>
-            )}
-          </EditorTabs>
-          <SaveBar state={state} dirty={dirty} />
+          <fieldset className="editor-fieldset" disabled={submitting} aria-busy={submitting}>
+            <EditorTabs view={view} onChange={setView}>
+              {view === "preview" ? (
+                <PreviewPanel fields={fields} hubName={options.hubs.find((hub) => hub.slug === fields.hub)?.name} />
+              ) : (
+                <>
+                  <FoundationsSection {...sectionProps} options={options} />
+                  <PromptSection {...sectionProps} />
+                  <ExampleSection {...sectionProps} options={options} />
+                  <AccessSection {...sectionProps} />
+                </>
+              )}
+            </EditorTabs>
+            <SaveBar state={state} dirty={dirty} />
+          </fieldset>
         </form>
         <WorkflowPanel
           promptId={draftId}
           workflow={workflow}
           save={async () => ((await saveNow()) ? workflowRef.current : null)}
+          onBusy={setSubmitting}
         />
       </div>
       <aside className="editor-aside">

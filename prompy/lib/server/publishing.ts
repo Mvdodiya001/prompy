@@ -70,15 +70,11 @@ type SubmitResult = { ok: true } | { ok: false; missing: MissingField[] };
  * review is a no-op.
  */
 export async function submitForReview(ownerId: string, promptId: string, revisionId: string): Promise<SubmitResult> {
-  // Checked before and counted after a change, so a refused submission costs
-  // nothing. Requests already in flight can pass the limit by a few.
-  if ((await readWindow(dayKey(ownerId), DAY_SECONDS)) >= SUBMIT_LIMITS.perDay) {
-    throw new HttpError(429, `You can submit ${SUBMIT_LIMITS.perDay} times a day. Try again tomorrow.`);
-  }
-  const result = await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const { prompt, open } = await loadLocked(tx, ownerId, promptId);
     if (!open || open.id !== revisionId) throw stale();
-    if (open.state === "submitted") return { ok: true as const, counted: false };
+    // Already in review (a retry): a no-op that costs nothing.
+    if (open.state === "submitted") return { ok: true as const };
 
     const isUpdate = prompt.publishedRevisionId !== null;
     if (!isUpdate && prompt.status !== "draft" && prompt.status !== "changes_requested") throw stale();
@@ -93,6 +89,7 @@ export async function submitForReview(ownerId: string, promptId: string, revisio
       paid: (open.proposedAccess ?? prompt.access) === "paid",
       preview: open.lockedPreview,
     });
+    // An incomplete submission is refused before anything is counted.
     if (missing.length) return { ok: false as const, missing };
 
     // Under the owner lock nobody else can submit for this owner's prompt, but
@@ -105,6 +102,12 @@ export async function submitForReview(ownerId: string, promptId: string, revisio
     if (waiting >= SUBMIT_LIMITS.waiting) {
       throw new HttpError(429, `You can have ${SUBMIT_LIMITS.waiting} prompts waiting for review at once. Wait for a decision first.`);
     }
+    // The daily count is checked and added under the same lock and commits (or
+    // rolls back) with the submission itself.
+    if ((await readWindow(dayKey(ownerId), DAY_SECONDS, tx)) >= SUBMIT_LIMITS.perDay) {
+      throw new HttpError(429, `You can submit ${SUBMIT_LIMITS.perDay} times a day. Try again tomorrow.`);
+    }
+    await addToWindow(dayKey(ownerId), DAY_SECONDS, 1, tx);
 
     await tx.promptRevision.update({
       where: { id: open.id },
@@ -116,12 +119,8 @@ export async function submitForReview(ownerId: string, promptId: string, revisio
     } else {
       await tx.prompt.update({ where: { id: prompt.id }, data: { updatedAt: new Date() } });
     }
-    return { ok: true as const, counted: true };
+    return { ok: true as const };
   }, TX_OPTIONS);
-
-  if (!result.ok) return result;
-  if (result.counted) await addToWindow(dayKey(ownerId), DAY_SECONDS);
-  return { ok: true };
 }
 
 /** Takes a version back out of review before a decision. */

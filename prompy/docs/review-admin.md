@@ -41,7 +41,7 @@ the `admin` role, must not be actively banned and must not own the prompt.
 
 | Function | Effect |
 | --- | --- |
-| `prompy_review_approve(revision_id, reviewer_id, internal_note default null)` | First version: the prompt becomes `published` and listed. Update: the new version replaces the live one (the old one becomes `superseded`), and a proposed price takes effect. The first publish date is kept. Returns the prompt's status. |
+| `prompy_review_approve(revision_id, reviewer_id, note default null)` | The optional note is stored as `note_to_author` on the decision (approval notes are not shown to creators today; `internal_note` stays empty). First version: the prompt becomes `published` and listed. Update: the new version replaces the live one (the old one becomes `superseded`), and a proposed price takes effect. The first publish date is kept. Returns the prompt's status. |
 | `prompy_review_request_changes(revision_id, reviewer_id, note_to_author, internal_note default null)` | The creator sees the note and can edit and resubmit. An update leaves the live version up. |
 | `prompy_review_reject(revision_id, reviewer_id, note_to_author, internal_note default null)` | Final. A first version becomes `rejected` (the creator can only delete it). A rejected update leaves the live version up; the creator may start a new update. |
 | `prompy_moderation_archive(prompt_id, reviewer_id, reason)` | Takes a published prompt down (`archived`, `archived_by_staff = true`). The creator sees the reason and cannot restore it or start an update. |

@@ -83,10 +83,15 @@ export async function updateDraft(
   ownerId: string,
   promptId: string,
   values: DraftValues,
+  /** The version the editor loaded; a different open version is a 409. */
+  expectedRevisionId: string | null = null,
 ): Promise<DraftRecord> {
   if (!UUID.test(promptId)) throw notFound();
   return db.$transaction(async (tx) => {
     const target = await findEditable(tx, ownerId, promptId);
+    if (expectedRevisionId && target.revisionId !== expectedRevisionId.toLowerCase()) {
+      throw new HttpError(409, "This prompt changed in another tab or window. Reload to see the latest version.");
+    }
     await applyValues(tx, target.promptId, target.revisionId, values, target.isUpdate);
     return readOwned(tx, ownerId, promptId);
   });
@@ -240,17 +245,25 @@ async function applyValues(tx: Tx, promptId: string, revisionId: string, values:
     await tx.promptRevisionBody.deleteMany({ where: { revisionId } });
   }
 
-  await tx.example.deleteMany({ where: { revisionId } });
-  if (values.exampleOutput) {
-    await tx.example.create({
-      data: {
-        revisionId,
-        position: 0,
-        sampleInput: values.exampleInput || null,
-        output: values.exampleOutput,
-        modelName: values.exampleModel || null,
-      },
-    });
+  // The editor controls only the main example (the first one not tied to a
+  // model-specific version). Others, and the main one's link and image (copied
+  // into an update), are kept.
+  const main = await tx.example.findFirst({
+    where: { revisionId, variantId: null },
+    orderBy: { position: "asc" },
+    select: { id: true },
+  });
+  const example = {
+    sampleInput: values.exampleInput || null,
+    output: values.exampleOutput,
+    modelName: values.exampleModel || null,
+  };
+  if (values.exampleOutput && main) {
+    await tx.example.update({ where: { id: main.id }, data: example });
+  } else if (values.exampleOutput) {
+    await tx.example.create({ data: { revisionId, position: 0, ...example } });
+  } else if (main) {
+    await tx.example.delete({ where: { id: main.id } });
   }
 
   await replaceTags(tx, revisionId, values);
@@ -325,6 +338,7 @@ async function readOwned(client: Tx | typeof db, ownerId: string, promptId: stri
       status: true,
       visibility: true,
       publishedRevisionId: true,
+      archivedByStaff: true,
       revisions: {
         // The open version: being written, in review (read-only) or sent back.
         where: { state: { in: [...OPEN_REVISION_STATES] } },
@@ -352,6 +366,7 @@ async function readOwned(client: Tx | typeof db, ownerId: string, promptId: stri
           hub: { select: { slug: true, isActive: true } },
           body: { select: { body: true } },
           examples: {
+            where: { variantId: null },
             orderBy: { position: "asc" },
             take: 1,
             select: { sampleInput: true, output: true, modelName: true },
@@ -383,6 +398,7 @@ async function readOwned(client: Tx | typeof db, ownerId: string, promptId: stri
       revisionId: revision.id,
       revisionState: revision.state as DraftWorkflow["revisionState"],
       isUpdate,
+      takenDown: prompt.archivedByStaff,
       note:
         revision.state === "changes_requested" && decision?.noteToAuthor
           ? { decision: "request_changes", text: decision.noteToAuthor, at: decision.createdAt.toISOString() }

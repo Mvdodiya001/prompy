@@ -22,8 +22,9 @@ export function StatTiles({ frame, overview }: { frame: DashboardFrame; overview
     {
       label: "Drafts",
       value: inProgress,
-      note: overview.attention
-        ? `${n(overview.attention)} need${overview.attention === 1 ? "s" : ""} your attention`
+      // Scoped to the Drafts list this tile links to; updates and takedowns show on Published.
+      note: stages.changes_requested
+        ? `${n(stages.changes_requested)} need${stages.changes_requested === 1 ? "s" : ""} changes`
         : stages.in_review
           ? `${n(stages.in_review)} in review`
           : `${n(stages.ready)} ready to submit`,

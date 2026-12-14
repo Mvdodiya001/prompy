@@ -22,11 +22,14 @@ export function WorkflowPanel({
   promptId,
   workflow,
   save,
+  onBusy,
 }: {
   promptId: string | null;
   workflow: DraftWorkflow | null;
   /** Saves the form; resolves to the saved workflow, or null when saving failed. */
   save?: () => Promise<DraftWorkflow | null>;
+  /** Locks the form from before the save until the action settles, so nothing typed meanwhile is lost. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const router = useRouter();
   const busy = useRef(false);
@@ -36,12 +39,14 @@ export function WorkflowPanel({
   const inReview = workflow?.revisionState === "submitted";
   const resubmit = workflow?.revisionState === "changes_requested";
   const isUpdate = workflow?.isUpdate ?? false;
+  const takenDown = workflow?.takenDown ?? false;
   const done = sectionHref(isUpdate ? "published" : "drafts");
 
   const run = async (action: (current: DraftWorkflow) => Promise<ActionResult>, afterward: string | null) => {
     if (busy.current || !promptId) return;
     busy.current = true;
     setPending(true);
+    onBusy?.(true);
     setMessage("");
     const current = save ? await save() : workflow;
     const result: ActionResult = current
@@ -50,15 +55,19 @@ export function WorkflowPanel({
     busy.current = false;
     setPending(false);
     if (!result.ok) {
+      onBusy?.(false);
       setMessage(result.missing?.length ? `Add ${describeMissing(result.missing)} first.` : result.message);
       return;
     }
+    // Success leaves the form locked: the page moves on or reloads.
     if (afterward) router.push(afterward);
     router.refresh();
   };
 
   const status = !workflow
     ? "New draft"
+    : takenDown
+      ? "Taken down by Prompy staff"
     : inReview
       ? isUpdate
         ? "Update in review"
@@ -77,13 +86,18 @@ export function WorkflowPanel({
           <h2 id="workflow-heading">{status}</h2>
         </div>
       </div>
-      {isUpdate && (
+      {takenDown && (
+        <p className="workflow-text">
+          This prompt can&apos;t be changed while it is taken down. You can still withdraw or discard an open update.
+        </p>
+      )}
+      {isUpdate && !takenDown && (
         <p className="workflow-text">
           The live version stays listed until a reviewer approves this update. Price changes also wait for approval.
         </p>
       )}
       {!workflow && <p className="workflow-text">Drafts are private. Save, then submit it for review when it is ready.</p>}
-      {workflow && !inReview && !resubmit && (
+      {workflow && !inReview && !resubmit && !takenDown && (
         <p className="workflow-text">
           A reviewer checks every prompt before it is listed. You can withdraw it until they decide.
         </p>
@@ -99,7 +113,7 @@ export function WorkflowPanel({
           <p>{workflow.note.text}</p>
         </div>
       )}
-      {workflow && !inReview && workflow.missing.length > 0 && (
+      {workflow && !inReview && !takenDown && workflow.missing.length > 0 && (
         <p className="workflow-text" id="workflow-missing">
           Before submitting, add {describeMissing(workflow.missing)}.
         </p>
@@ -114,7 +128,7 @@ export function WorkflowPanel({
           >
             <Undo2 size={16} aria-hidden="true" /> Withdraw from review
           </button>
-        ) : (
+        ) : takenDown ? null : (
           <button
             type="button"
             className="button button-dark"

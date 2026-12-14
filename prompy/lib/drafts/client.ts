@@ -6,9 +6,10 @@ export type SaveResult =
   | { ok: false; message: string; errors?: FieldErrors };
 
 /** Browser side of the draft API: creates the draft when it has no id yet, else updates it. */
-export async function saveDraft(id: string | null, fields: DraftFields): Promise<SaveResult> {
+export async function saveDraft(id: string | null, fields: DraftFields, revisionId: string | null = null): Promise<SaveResult> {
+  const version = revisionId ? `?revision=${encodeURIComponent(revisionId)}` : "";
   try {
-    const response = await fetch(id ? `/api/me/prompts/${encodeURIComponent(id)}` : "/api/me/prompts", {
+    const response = await fetch(id ? `/api/me/prompts/${encodeURIComponent(id)}${version}` : "/api/me/prompts", {
       method: id ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(fields),

@@ -49,6 +49,13 @@ describe("rowActions", () => {
     assert.equal(row("archived", null, true).restore, false);
     assert.equal(row("archived", null, true).startUpdate, false);
     assert.equal(row("archived").archive, false);
+    // An open update after a takedown can be withdrawn or discarded, not edited or submitted.
+    const frozen = row("archived", "editing", true);
+    assert.equal(frozen.edit, false);
+    assert.equal(frozen.submit, null);
+    assert.equal(frozen.discardUpdate, true);
+    assert.equal(row("archived", "submitted", true).withdraw, true);
+    assert.equal(row("archived", "editing").edit, true);
   });
 
   it("offers no submit or edit without an open version", () => {

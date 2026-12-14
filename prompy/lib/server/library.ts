@@ -95,7 +95,11 @@ function toItem(row: LibraryRow): LibraryItem {
   const revision = live ? (row.publishedRevision ?? latest) : latest;
   // A prompt in review is locked whatever its versions say.
   const editable =
-    latest !== null && stage !== "in_review" && (EDITABLE_REVISION_STATES as readonly string[]).includes(latest.state);
+    latest !== null &&
+    stage !== "in_review" &&
+    // A staff takedown freezes the prompt; an owner's own archive does not.
+    !row.archivedByStaff &&
+    (EDITABLE_REVISION_STATES as readonly string[]).includes(latest.state);
   const open = latest !== null && (OPEN_REVISION_STATES as readonly string[]).includes(latest.state);
   // An update is a newer version than the live one; a rejected one stays shown
   // (with its note) until the owner starts another.

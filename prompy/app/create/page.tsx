@@ -53,8 +53,8 @@ export default async function CreatePage({
           href="/create"
           action="Start a new draft"
         />
-      ) : draft?.workflow.revisionState === "submitted" ? (
-        // In review: read-only until the owner withdraws it or a reviewer decides.
+      ) : draft && (draft.workflow.revisionState === "submitted" || draft.workflow.takenDown) ? (
+        // In review, or taken down by staff: read-only. Withdraw and discard stay available.
         <div className="editor-locked">
           <WorkflowPanel promptId={draft.id} workflow={draft.workflow} />
         </div>

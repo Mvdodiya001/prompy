@@ -70,10 +70,12 @@ export function rowActions(item: ActionInput): RowActions {
     case "archived": {
       const live = item.stage === "published";
       const update = openUpdate(item.update) ? item.update : null;
+      // After a staff takedown an open update can only be withdrawn or discarded.
+      const writable = (update === "editing" || update === "changes_requested") && !item.archivedByStaff;
       return {
         ...NONE,
-        edit: update === "editing" || update === "changes_requested",
-        submit: update === "editing" ? "submit" : update === "changes_requested" ? "resubmit" : null,
+        edit: writable,
+        submit: !writable ? null : update === "editing" ? "submit" : "resubmit",
         withdraw: update === "submitted",
         // A takedown also stops updates: staff decide what comes back.
         startUpdate: update === null && !item.archivedByStaff,

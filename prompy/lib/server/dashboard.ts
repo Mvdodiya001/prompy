@@ -34,8 +34,6 @@ export type DashboardOverview = {
   recent: LibraryItem[];
   /** Most starred published items. */
   top: LibraryItem[];
-  /** Prompts sent back with changes requested (new or updates), or taken down by staff. */
-  attention: number;
 };
 
 export const RECENT_LIMIT = 4;
@@ -63,18 +61,12 @@ async function loadFrame(user: { id: string; name: string }): Promise<DashboardF
 export const getDashboardFrame = cache(loadFrame);
 
 export async function getDashboardOverview(userId: string): Promise<DashboardOverview> {
-  const [profile, stats, recentPrivate, recentDrafts, top, attention] = await Promise.all([
+  const [profile, stats, recentPrivate, recentDrafts, top] = await Promise.all([
     db.profile.findUnique({ where: { userId }, select: { followerCount: true, followingCount: true } }),
     profileStats(userId),
     listLibrary(userId, "private", RECENT_LIMIT, null),
     listLibrary(userId, "drafts", RECENT_LIMIT, null),
     listTopPublished(userId, RECENT_LIMIT),
-    db.prompt.count({
-      where: {
-        ownerId: userId,
-        OR: [{ revisions: { some: { state: "changes_requested" } } }, { archivedByStaff: true }],
-      },
-    }),
   ]);
   const recent = [...recentPrivate.items, ...recentDrafts.items]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
@@ -85,7 +77,6 @@ export async function getDashboardOverview(userId: string): Promise<DashboardOve
     starsReceived: stats.totalStars,
     recent,
     top,
-    attention,
   };
 }
 

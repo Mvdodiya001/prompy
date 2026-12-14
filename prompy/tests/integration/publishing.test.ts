@@ -142,6 +142,23 @@ describe("submission limits", () => {
       await db.apiRateLimit.deleteMany({ where: { key: `submit:${plain}` } });
     }
   });
+
+  it("counts a submission once, and a retry past the limit is still a no-op", async () => {
+    const made = await createDraft(plain, values(complete));
+    await addToWindow(`submit:${plain}`, 86400, SUBMIT_LIMITS.perDay - 1);
+    try {
+      assert.deepEqual(await submitForReview(plain, made.id, made.workflow.revisionId), { ok: true });
+      const [row] = await db.apiRateLimit.findMany({ where: { key: `submit:${plain}` } });
+      assert.equal(row?.count, SUBMIT_LIMITS.perDay);
+      // Retrying the same version at the limit answers ok and counts nothing.
+      assert.deepEqual(await submitForReview(plain, made.id, made.workflow.revisionId), { ok: true });
+      const [after] = await db.apiRateLimit.findMany({ where: { key: `submit:${plain}` } });
+      assert.equal(after?.count, SUBMIT_LIMITS.perDay);
+      await withdrawSubmission(plain, made.id, made.workflow.revisionId);
+    } finally {
+      await db.apiRateLimit.deleteMany({ where: { key: `submit:${plain}` } });
+    }
+  });
 });
 
 describe("the database refuses moves outside the workflow", () => {
@@ -296,6 +313,21 @@ describe("updating a published prompt", () => {
     assert.equal(indexed?.title, `Live v2 ${run}`);
   });
 
+  it("keeps other examples when an update is saved, and refuses a stale version", async () => {
+    const live = await livePrompt(`Examples ${run}`);
+    const update = await startUpdate(owner, live.id);
+    await updateDraft(owner, live.id, values({ ...complete, exampleOutput: "First." }), update);
+    await db.example.create({ data: { revisionId: update, position: 5, output: "Second example." } });
+    await updateDraft(owner, live.id, values({ ...complete, title: `Examples v2 ${run}`, exampleOutput: "Edited." }), update);
+    const examples = await db.example.findMany({ where: { revisionId: update }, orderBy: { position: "asc" } });
+    assert.deepEqual(examples.map((e) => e.output), ["Edited.", "Second example."]);
+    // A save aimed at a version that is no longer the open one is refused.
+    await discardUpdate(owner, live.id, update);
+    const next = await startUpdate(owner, live.id);
+    assert.equal(await status(updateDraft(owner, live.id, values(complete), update)), 409);
+    await updateDraft(owner, live.id, values(complete), next);
+  });
+
   it("keeps the live version when an update is rejected or discarded", async () => {
     const live = await livePrompt(`Kept ${run}`);
     const update = await startUpdate(owner, live.id);
@@ -345,6 +377,7 @@ describe("archiving and takedowns", () => {
     assert.equal(item.archivedByStaff, true);
     assert.equal(item.archiveReason, "Misleading title.");
     assert.equal(await status(restorePrompt(owner, live.id)), 409);
+    assert.equal(item.editable, false);
     assert.equal(await status(startUpdate(owner, live.id)), 409);
     // Not even a direct update gets around it.
     assert.match(

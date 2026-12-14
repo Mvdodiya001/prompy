@@ -50,6 +50,12 @@ against GitHub on 2026-12-13, after PRs #29, #30 and #31 merged.
   (profiles move to the DB in PR #29).
 - Search is keyword-only and labelled so until issue #9 merges and the Cloudflare keys are set.
 - No purchases or payments yet (issues #14, #15).
+- The app connects as the database owner role, so the database cannot tell
+  app queries from review functions: the review triggers stop mistakes, not a
+  stolen app credential. A separate least-privilege app role is a follow-up.
+- After an owner archives a paid prompt, buyers lose access to it until it is
+  restored; issue #14 (paid access) should let entitled buyers keep reading the
+  approved version. No purchases exist yet.
 - Review decisions (approve, request changes, reject, take down) exist only as
   database functions until the admin website (#16) calls them; until then a
   submitted prompt waits in review unless staff run the functions directly
