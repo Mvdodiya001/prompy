@@ -164,6 +164,12 @@ describe("source rules for prompt text", () => {
     }
   });
 
+  it("avoids TypeScript-only syntax Node's test loader cannot strip (parameter properties)", () => {
+    for (const path of appFiles) {
+      assert.doesNotMatch(readFileSync(path, "utf8"), /constructor\([^)]*\b(readonly|private|public|protected)\s/, rel(path));
+    }
+  });
+
   it("never sends prompt text to an analytics or logging call", () => {
     for (const path of appFiles) {
       const source = readFileSync(path, "utf8");

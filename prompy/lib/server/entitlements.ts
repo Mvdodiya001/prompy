@@ -30,9 +30,12 @@ export type EntitlementErrorCode = "invalid_order_id" | "order_not_found" | "ord
 
 /** A refusal the webhook should record and not retry. */
 export class EntitlementError extends Error {
-  constructor(readonly code: EntitlementErrorCode) {
+  readonly code: EntitlementErrorCode;
+
+  constructor(code: EntitlementErrorCode) {
     super(`entitlement: ${code}`);
     this.name = "EntitlementError";
+    this.code = code;
   }
 }
 
