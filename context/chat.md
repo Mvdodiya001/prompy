@@ -249,3 +249,26 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   Still to do by the owner: set the role's password in the Neon console and put
   the connection string in the admin Vercel project (steps in
   `prompy/docs/admin-database.md`).
+
+## 2026-12-15 (issue #42, staff sign-in)
+
+- Owner changed the plan: two-factor by **email code** for all staff (no
+  authenticator app), Better Auth, secure; the owner's own account is the
+  **superadmin**, who alone can set who is a reviewer or admin. Cloudflare
+  Email Sending needs the Paid plan, so mail goes through **Resend** from
+  `no-reply@prompy.tech` (domain verified by the owner).
+- Built on branch `admin-staff-sign-in`: migration
+  `20261215030000_admin_staff_sign_in` (eight `admin_*` tables, `superadmin` in
+  the role checks, staff views, audited invite/role/remove functions, narrow
+  grants), the admin site's sign-in, code, invite, reset, step-up and staff
+  pages, `proxy.ts` gating, 46 unit tests and 23 end-to-end tests (also run as
+  the limited role). Not applied to production yet.
+- The main app already sends verification and reset email through Resend; it
+  only needs `RESEND_API_KEY` and `EMAIL_FROM` set in its Vercel project.
+- With the owner's approval the #42 migration was applied to production on
+  2026-12-15 after the backup branch `backup-before-admin-sign-in-2026-12-15`.
+  Checked: `db:drift` empty; the admin role writes exactly the eight `admin_*`
+  tables and nothing else, reads none of `account`, `session`, `verification`,
+  `rate_limit`, the body tables, the webhook table or `audit_log`, and runs
+  exactly the 11 listed functions; one verified, unbanned superadmin exists.
+  Still to do by the owner after the merge: `npm run admin:bootstrap`.
