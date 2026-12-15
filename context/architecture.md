@@ -173,6 +173,26 @@ skeleton and re-renders only that column; the header, heading and sidebar stay.
   those functions (and the seed script and test helper) set. Details and grants
   for the admin website: `prompy/docs/review-admin.md`.
 
+## Paid prompt access (issue #14)
+
+- `lib/server/prompt-access.ts` decides who sees a listing and who reads its
+  text, for the details page, `GET /api/prompts/:slug` and the checkout page.
+  The viewer comes only from the session; access is checked on every request;
+  the prompt and checkout pages call `connection()` so they are never
+  prerendered or cached.
+- `lib/server/entitlements.ts` is the interface for the payment webhook
+  (issue 15): `grantEntitlementForPaidOrder` (idempotent; reports a second
+  purchase of the same prompt as `duplicate` without writing) and
+  `revokeEntitlementForOrder` (chargeback, fraud or staff). Both run in the
+  caller's transaction and write `audit_log` (`entitlement.granted`,
+  `entitlement.revoked`).
+- Migration `20261216000000_entitlement_rules`: order and entitlement state
+  triggers, `entitlement.updated_at`, and `prompy_staff_read_revision_text`
+  (see `prompy/prisma/README.md`).
+- `GET /api/prompts/:slug` allows 120 reads a minute per person (429 after).
+- `/checkout/:slug` reads the database (public fields only), sends owners and
+  buyers back to the prompt, and still collects no payment until issue 15.
+
 ## Admin website (separate)
 
 Admin and moderation tools are a separate website with its own login. It writes

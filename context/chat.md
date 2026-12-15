@@ -211,3 +211,17 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   now uses a new GitHub secret `VERCEL_ADMIN_TOKEN` (no fallback to
   `VERCEL_TOKEN`) and skips the deploy with a warning until it and
   `VERCEL_ADMIN_PROJECT_ID` both exist.
+
+## 2026-12-15: Paid prompt access control (issue #14)
+
+- Audit found the paid lock already enforced at the data boundary (#27, #38);
+  gaps were around it: no single access service, nothing stopping an order being
+  marked paid without a payment, no grant/revoke interface for the webhook, no
+  audited staff path, error logs that could echo prompt text, a preview that could
+  copy the prompt, and a checkout page reading the sample catalog.
+- Owner approved the plan with one change: no refunds at all, so there is no
+  `refunded` state; revocation only for chargeback, fraud or staff. Staff may read
+  paid text through an audited database function. Unlock links to an honest
+  checkout page. No separate text endpoint. App DB role is a later follow-up.
+- Owner asked that the work happen in the local folder itself, not a separate
+  worktree; it moved to branch `paid-prompt-access` there.

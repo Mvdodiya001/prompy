@@ -1,5 +1,6 @@
 import type { Access } from "@/lib/domain";
 import { LIMITS } from "./limits";
+import { PREVIEW_COPY_MESSAGE, previewRepeatsPrompt } from "./preview";
 import { normaliseTags, rupeesToMinor } from "./text";
 import { EMPTY_DRAFT, type DraftFields } from "./types";
 
@@ -58,6 +59,7 @@ export function parseDraft(input: unknown): ParseResult {
 
   const preview = text(raw.preview).trim();
   tooLong("preview", preview, LIMITS.preview, "The public preview");
+  if (!errors.preview && previewRepeatsPrompt(preview, body)) errors.preview = PREVIEW_COPY_MESSAGE;
 
   const exampleInput = text(raw.exampleInput).trim();
   const exampleOutput = text(raw.exampleOutput).trim();
