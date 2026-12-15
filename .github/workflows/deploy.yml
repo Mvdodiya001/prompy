@@ -14,8 +14,134 @@ permissions:
   contents: read
 
 jobs:
+  # Each site deploys only when its own folder changed:
+  #   prompy/        -> the app (www.prompy.tech)
+  #   prompy_admin/  -> the admin website
+  # A change to the app's Prisma schema also redeploys the admin website,
+  # because its database client is generated from that file. Pushes that touch
+  # neither (docs, context/, this workflow) deploy nothing.
+  changes:
+    name: Detect which site changed
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+      admin: ${{ steps.filter.outputs.admin }}
+    env:
+      BEFORE_SHA: ${{ github.event.before }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Which folders changed?
+        id: filter
+        run: |
+          # Compare with the branch's previous tip. A brand-new branch (or a
+          # force push) has no usable previous tip, so compare with where the
+          # branch left main. If even that fails, deploy both to be safe.
+          base=""
+          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            base="$BEFORE_SHA"
+          elif git rev-parse --verify --quiet origin/main >/dev/null; then
+            base="$(git merge-base origin/main "$GITHUB_SHA" || true)"
+          fi
+
+          app=true
+          admin=true
+          if [ -n "$base" ]; then
+            changed="$(git diff --name-only "$base" "$GITHUB_SHA")"
+            app=false
+            admin=false
+            if grep -qE '^prompy/' <<< "$changed"; then app=true; fi
+            if grep -qE '^(prompy_admin/|prompy/prisma/schema\.prisma$)' <<< "$changed"; then admin=true; fi
+          fi
+          echo "base=${base:-none} app=$app admin=$admin"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "admin=$admin" >> "$GITHUB_OUTPUT"
+
+  deploy-admin:
+    name: Deploy admin website to Vercel
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      # The admin website is its own Vercel project (root directory prompy_admin).
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: prompy_admin/package-lock.json
+
+      # postinstall generates the Prisma client from ../prompy/prisma/schema.prisma.
+      - name: Install admin dependencies
+        working-directory: prompy_admin
+        run: npm ci
+
+      - name: Type check
+        working-directory: prompy_admin
+        run: npm run typecheck
+
+      - name: Unit tests
+        working-directory: prompy_admin
+        run: npm test
+
+      - name: Is the admin Vercel project configured?
+        id: configured
+        run: |
+          if [ -n "$VERCEL_PROJECT_ID" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::VERCEL_ADMIN_PROJECT_ID is not set, so the admin website was checked but not deployed."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Vercel CLI
+        if: steps.configured.outputs.ok == 'true'
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel configuration
+        if: steps.configured.outputs.ok == 'true'
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          else
+            vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
+          fi
+
+      - name: Build admin website
+        if: steps.configured.outputs.ok == 'true'
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            vercel build --prod --token="$VERCEL_TOKEN"
+          else
+            vercel build --token="$VERCEL_TOKEN"
+          fi
+
+      - name: Deploy admin website
+        if: steps.configured.outputs.ok == 'true'
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+          else
+            vercel deploy --prebuilt --token="$VERCEL_TOKEN"
+          fi
+
   deploy:
     name: Deploy to Vercel
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
 
     env:
