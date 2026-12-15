@@ -308,6 +308,22 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   views; the role still writes only the `admin_*` tables. One real version was
   waiting in the review queue.
 
+## 2026-12-15 (issue #44, audit viewer)
+
+- #47 applied to production; its PR (#68) was still open, so #44 was branched
+  from it and opened against that branch. Owner approved the #44 plan with the
+  recommended answers (SQL-enforced reviewer scope, server-action CSV, hide
+  secret-looking keys, leave the 180-day purge to #57).
+- Built on `admin-audit-viewer`: `/audit` (filters, paging, details, trail links),
+  the staff sign-in tab, CSV export, migration `20261215060000_admin_audit_viewer`
+  and tests (unit, plus end-to-end on a Neon test branch). Not applied to
+  production yet.
+- With the owner's approval the #44 migration was applied to production on
+  2026-12-15 after the backup branch `backup-before-admin-audit-viewer-2026-12-15`.
+  Checked: no drift; the four audit functions are runnable by the admin role,
+  none open to PUBLIC, all with a pinned search path; the role cannot read or
+  write `audit_log` and cannot read `admin_audit_log`; it still writes only the
+  `admin_*` tables.
 ## 2026-12-15 (issue #47, code review fixes)
 
 - CodeRabbit comments on #68 were checked against the code; all six held and
@@ -317,3 +333,10 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   the price really changes, own-key message lookups, and the archived-prompt
   wording. The queue tests now follow cursors. The new migration is not applied
   to production yet.
+- With the owner's approval migration `20261215070000_admin_review_decision_binding`
+  was applied to production on 2026-12-16 after the backup branch
+  `backup-before-admin-review-binding-2026-12-16` (the oldest backup,
+  `backup-before-hybrid-search-2026-12-14`, was deleted to stay under Neon's
+  branch limit). Checked: no drift; the role runs the three bound wrappers and no
+  longer the unbound `prompy_review_*` functions; none open to PUBLIC; search
+  paths pinned; the role still writes only `admin_*` tables.
