@@ -20,10 +20,9 @@ new work can avoid them up front.
       exact amount, and a revoked entitlement never returns to active. Grants
       and revocations only through `lib/server/entitlements.ts`, called by the
       payment webhook; no route grants access. No refunds (owner decision).
-- [ ] **Staff read prompt text only through `prompy_staff_read_revision_text`**:
-      reviewer or admin, a reason, a version in review or a prompt with an open
-      report, an audit row per read. No app-side admin bypass, no SELECT on
-      body tables for the admin role.
+- [ ] **Staff read prompt text only through the admin site's audited
+      database function** (`prompy_admin_read_revision_body`, issue #41). No
+      app-side admin bypass, no SELECT on body tables for the admin role.
 - [ ] **Public preview is its own text.** The draft validator and submission
       refuse a preview that shares 60 characters in a row with the prompt.
 - [ ] **Logs carry no content.** Log unexpected errors with `logServerError`

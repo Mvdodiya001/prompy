@@ -26,7 +26,8 @@ import { serverEnv } from "./env";
  *   decision that only decidePromptAccess can create.
  *
  * Staff have no extra rights here: they read prompt text on the admin website
- * through the audited database function prompy_staff_read_revision_text.
+ * through the audited database function prompy_admin_read_revision_body
+ * (issue 41), which the admin website calls with its own database role.
  */
 
 export type ReadReason = "free" | "owner" | "entitled" | "locked";

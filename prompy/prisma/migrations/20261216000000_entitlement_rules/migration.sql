@@ -12,9 +12,9 @@
 -- 3. An entitlement only moves from active to revoked, with a reason
 --    (chargeback, fraud or staff; Prompy does not issue refunds), and never
 --    back. Buying again after a revocation needs a new order.
--- 4. Staff read prompt text only through prompy_staff_read_revision_text,
---    which checks the role, needs a reason and writes audit_log. The admin
---    website's role gets EXECUTE on it and never SELECT on the body tables.
+--
+-- Staff read prompt text only through prompy_admin_read_revision_body
+-- (issue #41, migration 20261215010000_admin_database_role), not here.
 --
 -- Nothing is dropped or rewritten; production has no orders yet.
 
@@ -102,57 +102,3 @@ BEGIN
 END $$;
 CREATE TRIGGER "purchase_order_moves" BEFORE INSERT OR UPDATE ON "purchase_order"
     FOR EACH ROW EXECUTE FUNCTION "prompy_purchase_order_moves"();
-
--- ---------------------------------------------------------------------------
--- Audited staff access to prompt text
--- ---------------------------------------------------------------------------
-
--- Returns one revision's prompt text and its variants' text to an unbanned
--- reviewer or admin, for a version waiting for review or a prompt with an open
--- report, and records the read in audit_log (revision.body_view) in the same
--- transaction. The admin website calls it with the signed-in staff member's
--- Prompy user id; nothing in the app calls it.
-CREATE FUNCTION "prompy_staff_read_revision_text"(p_staff TEXT, p_revision UUID, p_reason TEXT)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE
-    r RECORD;
-    v_main TEXT;
-    v_variants jsonb;
-BEGIN
-    IF p_reason IS NULL OR char_length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN
-        RAISE EXCEPTION 'prompy_staff_reason_required' USING ERRCODE = 'check_violation';
-    END IF;
-    IF NOT EXISTS (
-        SELECT 1 FROM "user" u
-         WHERE u."id" = p_staff
-           AND string_to_array(replace(coalesce(u."role", ''), ' ', ''), ',') && ARRAY['reviewer', 'admin']
-           AND NOT (coalesce(u."banned", false)
-                    AND (u."ban_expires" IS NULL OR u."ban_expires" > CURRENT_TIMESTAMP))
-    ) THEN
-        RAISE EXCEPTION 'prompy_review_not_staff' USING ERRCODE = 'insufficient_privilege';
-    END IF;
-
-    SELECT rv."id", rv."prompt_id", rv."state" INTO r FROM "prompt_revision" rv WHERE rv."id" = p_revision;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'prompy_staff_not_found' USING ERRCODE = 'no_data_found';
-    END IF;
-    IF r."state" <> 'submitted' AND NOT EXISTS (
-        SELECT 1 FROM "report" rp WHERE rp."prompt_id" = r."prompt_id" AND rp."status" = 'open'
-    ) THEN
-        RAISE EXCEPTION 'prompy_staff_no_reason_to_read: not waiting for review and no open report' USING ERRCODE = 'insufficient_privilege';
-    END IF;
-
-    SELECT b."body" INTO v_main FROM "prompt_revision_body" b WHERE b."revision_id" = p_revision;
-    SELECT coalesce(jsonb_agg(jsonb_build_object('id', v."id", 'modelName', v."model_name", 'body', vb."body")
-                              ORDER BY v."position"), '[]'::jsonb)
-      INTO v_variants
-      FROM "prompt_variant" v LEFT JOIN "prompt_variant_body" vb ON vb."variant_id" = v."id"
-     WHERE v."revision_id" = p_revision;
-
-    INSERT INTO "audit_log" ("actor_id", "action", "target_type", "target_id", "data")
-    VALUES (p_staff, 'revision.body_view', 'prompt_revision', p_revision::text,
-            jsonb_build_object('promptId', r."prompt_id", 'reason', btrim(p_reason)));
-
-    RETURN jsonb_build_object('main', v_main, 'variants', v_variants);
-END $$;
-REVOKE EXECUTE ON FUNCTION "prompy_staff_read_revision_text"(TEXT, UUID, TEXT) FROM PUBLIC;

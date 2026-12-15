@@ -65,11 +65,8 @@ Prisma does not read CHECK constraints or triggers, so later diffs leave them al
   deletion); `paid_at` is set exactly when paid. `entitlement_moves` lets an
   entitlement only start active and move once to `revoked`, never back, with its links
   fixed; `entitlement_revoked_state` requires `revoked_at` and a reason of
-  `chargeback`, `fraud` or `staff` (no refunds). `prompy_staff_read_revision_text`
-  (SECURITY DEFINER, EXECUTE revoked from PUBLIC) returns a revision's prompt text to
-  an unbanned reviewer or admin, only for a version waiting for review or a prompt with
-  an open report, needs a 5 to 500 character reason, and writes `revision.body_view` to
-  `audit_log`. The admin role gets EXECUTE on it and never SELECT on the body tables.
+  `chargeback`, `fraud` or `staff` (no refunds). Staff read prompt text only through
+  `prompy_admin_read_revision_body` (issue #41).
 - Publishing workflow (issue #11): `prompt_status_guard` and
   `prompt_revision_state_guard` allow only the workflow's moves; reviewer moves need
   the transaction-local `prompy.actor = staff` setting, which only the review

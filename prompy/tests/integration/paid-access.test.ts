@@ -26,14 +26,13 @@ const users = {
   buyer: `pa-buyer-${run}`,
   stranger: `pa-stranger-${run}`,
   reviewer: `pa-reviewer-${run}`,
-  bannedReviewer: `pa-banned-${run}`,
 };
 const promptIds: string[] = [];
 let paid: { promptId: string; revisionId: string; slug: string };
 
-async function makeUser(id: string, role = "user", banned = false) {
+async function makeUser(id: string, role = "user") {
   await db.user.create({
-    data: { id, name: id, email: `${id}@paid-access-test.invalid`, emailVerified: true, role, banned },
+    data: { id, name: id, email: `${id}@paid-access-test.invalid`, emailVerified: true, role },
   });
 }
 
@@ -72,13 +71,11 @@ before(async () => {
   await makeUser(users.buyer);
   await makeUser(users.stranger);
   await makeUser(users.reviewer, "reviewer");
-  await makeUser(users.bannedReviewer, "reviewer", true);
   paid = await makePaidPrompt(`pa-paid-${run}`, SECRET);
 });
 
 after(async () => {
   await purchases.deletePurchasesForTest(db, promptIds);
-  await db.report.deleteMany({ where: { promptId: { in: promptIds } } });
   await db.prompt.deleteMany({ where: { id: { in: promptIds } } });
   await db.user.deleteMany({ where: { id: { in: Object.values(users) } } });
   await db.$disconnect();
@@ -235,32 +232,5 @@ describe("who reads the paid prompt", () => {
     const again = await purchases.buyForTest(db, { buyerId: users.buyer, ...paid });
     assert.equal(again.outcome, "granted");
     assert.equal((await getPromptDetail(paid.slug, users.buyer))?.locked, false);
-  });
-});
-
-describe("staff read prompt text only through the audited function", () => {
-  const read = (staff: string, revisionId: string, reason: string) =>
-    db.$queryRaw<{ text: unknown }[]>`SELECT prompy_staff_read_revision_text(${staff}, ${revisionId}::uuid, ${reason}) AS text`;
-
-  it("refuses members, banned staff and an empty reason", async () => {
-    const waiting = await makePaidPrompt(`pa-review-${run}`, `review-${SECRET}`, false);
-    await db.$executeRaw`UPDATE "prompt_revision" SET "state" = 'submitted', "submitted_at" = now() WHERE "id" = ${waiting.revisionId}::uuid`;
-    await refusedWith(read(users.stranger, waiting.revisionId, "Reviewing the submission"), /prompy_review_not_staff/);
-    await refusedWith(read(users.bannedReviewer, waiting.revisionId, "Reviewing the submission"), /prompy_review_not_staff/);
-    await refusedWith(read(users.reviewer, waiting.revisionId, " "), /prompy_staff_reason_required/);
-
-    const [row] = await read(users.reviewer, waiting.revisionId, "Reviewing the submission");
-    assert.ok(JSON.stringify(row?.text).includes(`review-${SECRET}`));
-    const audit = await db.auditLog.findFirst({
-      where: { action: "revision.body_view", targetId: waiting.revisionId, actorId: users.reviewer },
-    });
-    assert.equal((audit?.data as { reason?: string } | undefined)?.reason, "Reviewing the submission");
-  });
-
-  it("refuses a published prompt with no open report, and allows it once reported", async () => {
-    await refusedWith(read(users.reviewer, paid.revisionId, "Just curious about it"), /prompy_staff_no_reason_to_read/);
-    await db.report.create({ data: { promptId: paid.promptId, reporterId: users.stranger, reason: "misleading" } });
-    const [row] = await read(users.reviewer, paid.revisionId, "Checking a report");
-    assert.ok(JSON.stringify(row?.text).includes(SECRET));
   });
 });
