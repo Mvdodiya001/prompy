@@ -289,3 +289,31 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   Checked: no drift; the admin role runs exactly the 14 listed functions (the
   three new ones included, none open to PUBLIC), writes no table outside the
   `admin_*` login tables, and the review check accepts reviewers.
+
+## 2026-12-15 (issue #47, review queue)
+
+- #43 merged and applied. Owner approved the #47 plan with the recommended
+  answers (no emailed code for reject, in-house line diff, show copies, remove
+  the demo `/moderation` page).
+- Built on `admin-review-queue`: queue (`/review`) and review page
+  (`/review/<version>`), the three decisions through `adminAction`, five
+  read-only views (migration `20261215050000_admin_review_views`), unit tests for
+  the diff, filters, cursor and forms, and end-to-end tests of the queue and
+  every decision path on a Neon test branch. The migration is not applied to
+  production yet.
+- With the owner's approval the #47 migration was applied to production on
+  2026-12-15 after the backup branch `backup-before-admin-review-views-2026-12-15`.
+  Checked: no drift; the five views are readable by the admin role and writable
+  by nobody; no secret table is readable; no sensitive-looking column in the
+  views; the role still writes only the `admin_*` tables. One real version was
+  waiting in the review queue.
+
+## 2026-12-15 (issue #47, code review fixes)
+
+- CodeRabbit comments on #68 were checked against the code; all six held and
+  were fixed: decisions bound to the loaded submission (new migration
+  `20261215070000_admin_review_decision_binding`), full text of both versions
+  when a diff is too long, messages for generic failures, price warning only when
+  the price really changes, own-key message lookups, and the archived-prompt
+  wording. The queue tests now follow cursors. The new migration is not applied
+  to production yet.

@@ -103,11 +103,21 @@ That migration also lets a reviewer run the review and takedown functions;
 `prompy_moderation_restore` additionally needs an admin or superadmin. The owner-only `prompy_admin_purge_auth_events(days)`
 deletes sign-in records older than 180 days (not granted to the role).
 
+### Read: review screens (issue #47, migration `20261215050000_admin_review_views`)
+
+Read-only views for the review queue and review page, each listing its columns
+by name with `security_barrier`: `admin_review_detail` (a version's details,
+price change and owner state, never its text), `admin_review_variants`,
+`admin_review_examples`, `admin_review_duplicates` (other prompts with the same
+text hash) and `admin_creator_summary` (handle, counts and decision totals; no
+email, login method or purchase). Prompt text still comes only from
+`prompy_admin_read_revision_body`.
+
 ### Run: audited functions (all `SECURITY DEFINER`, `search_path = public, pg_temp`, EXECUTE revoked from PUBLIC)
 
 | Function | Does |
 | --- | --- |
-| `prompy_review_approve(uuid, text, text)`, `prompy_review_request_changes(uuid, text, text, text)`, `prompy_review_reject(uuid, text, text, text)` | review decisions (`docs/review-admin.md`) |
+| `prompy_admin_review_approve(uuid, text, text, timestamptz)`, `prompy_admin_review_request_changes(uuid, text, text, text, timestamptz)`, `prompy_admin_review_reject(uuid, text, text, text, timestamptz)` | review decisions bound to the submission time the reviewer saw; a version submitted again since is refused as stale. They call the unbound `prompy_review_*` functions (`docs/review-admin.md`), which the role can no longer run |
 | `prompy_moderation_archive(uuid, text, text)`, `prompy_moderation_restore(uuid, text)` | staff takedown and restore |
 | `prompy_admin_search_reindex(actor, uuid[], boolean)`, `prompy_admin_search_retry_failed(actor)` | queue embeddings. Wrappers that check the actor is an unbanned `admin` (reviewers are refused), call the search functions and write the `audit_log` row (`search.reindex`, `search.retry_failed`) in the same transaction. The role cannot run the underlying `prompy_search_admin_*` functions directly |
 | `prompy_admin_read_revision_body(uuid, text)` | the only way to read prompt text: checks the actor is an unbanned `admin` or `reviewer`, returns the main text and each variant's text, and writes an `audit_log` row (`revision.body_view`) in the same transaction |
