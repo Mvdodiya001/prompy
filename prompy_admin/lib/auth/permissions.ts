@@ -35,6 +35,7 @@ export const PERMISSIONS = {
   "taxonomy.delete": rule("admin", true, "Delete an unused hub or tag"),
   "search.operate": rule("admin", false, "Embedding status, logs, re-index prompts, retry failed and run now"),
   "search.force": rule("admin", true, "Re-index every prompt, or drop and re-embed (spends the daily budget)"),
+  "jobs.view": rule("admin", false, "Cron run history and the background job queue"),
   "commerce.view": rule("admin", false, "Orders, payments, refunds and webhook logs"),
   "commerce.revoke": rule("admin", true, "Revoke an entitlement"),
   "audit.view_all": rule("admin", false, "The full audit log and staff sign-in events"),
