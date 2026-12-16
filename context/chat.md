@@ -502,3 +502,19 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   `reindexed` notice; and the log search matched the address only although it says
   title or address. Fixed without a migration (the title match reads the existing
   status view), with tests that build each form's fields the way the page does.
+
+## 2026-12-16 (issue #17, prompt reporting system)
+
+- Planned #17 with the owner and got approval with these rules: buyers with an
+  active entitlement can also report owner-archived paid prompts; every report
+  requires written details (10 to 2,000 characters); rate limits are 10 reports
+  per rolling 24-hour window anchored to the user's first report (no timezone
+  dependency) and 2 reports for the same prompt in 24 hours; users do not see
+  report details or history, only an open-report status on the prompt page.
+- Built on branch `prompt-reporting`: migration `20261216070000_report_rules`
+  (`report_guard` and `report_prompt_immutable`), `addToAnchoredWindow` in
+  `lib/server/rate-limit.ts`, `lib/reports/validation.ts`,
+  `lib/reports/eligibility.ts`, `lib/server/reports.ts`, `POST /api/me/reports`,
+  real `ReportListing` component gated on `detail.viewer.canReport`, and cleanup
+  of legacy browser-local demo reports in `DemoProvider` / `demo-storage.ts`.
+  Staff moderation queue and resolution remain in #53.
