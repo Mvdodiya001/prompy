@@ -378,3 +378,4 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
 - Merged the admin site work from main into PR 64 and resolved the `context/` conflicts.
 - Fixed the CodeRabbit comments: the preview-copy check runs only for paid drafts and skips an oversized body; one visibility reading decides both who may see a listing and which version they see; a revoked entitlement must carry a reason; an order's buyer may be cleared only when the account is deleted.
 - The #41 admin test fixture now pays an order through a captured payment, because the database refuses an order inserted as `paid`.
+- Owner approved the production migration. Neon's snapshot and branch limits were both full, so no backup branch was made; production had no orders, payments or entitlements, and the restore point is 2026-12-16 02:14 UTC (Neon point-in-time restore). `20261216000000_entitlement_rules` was applied with `prisma migrate deploy`; drift is empty.

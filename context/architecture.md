@@ -203,7 +203,7 @@ skeleton and re-renders only that column; the header, heading and sidebar stay.
   caller's transaction and write `audit_log` (`entitlement.granted`,
   `entitlement.revoked`).
 - Migration `20261216000000_entitlement_rules`: order and entitlement state
-  triggers and `entitlement.updated_at` (see `prompy/prisma/README.md`). Staff
+  triggers and `entitlement.updated_at` (see `prompy/prisma/README.md`); applied to production 2026-12-16. Staff
   read prompt text through the admin role's `prompy_admin_read_revision_body`
   (issue #41), not through this app.
 - `GET /api/prompts/:slug` allows 120 reads a minute per person (429 after).

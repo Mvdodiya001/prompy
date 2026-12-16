@@ -33,7 +33,7 @@ against GitHub on 2026-12-13, after PRs #29, #30 and #31 merged.
 
 | # | Issue | Area | Status |
 | --- | --- | --- | --- |
-| 14 | Implement paid prompt access control | Backend, Security | In review (branch `paid-prompt-access`: access service, entitlement interface for #15, migration `20261216000000_entitlement_rules` not yet on production) |
+| 14 | Implement paid prompt access control | Backend, Security | In review (PR #64: access service, entitlement interface for #15; migration `20261216000000_entitlement_rules` applied to production 2026-12-16) |
 | 15 | Implement payment gateway integration | Backend, Payments | Not started (provider not chosen) |
 | 16 | Implement admin dashboard and moderation | Full stack | Not started here; planned as a separate website |
 | 17 | Implement prompt reporting system | Full stack | Not started |
