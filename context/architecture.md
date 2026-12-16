@@ -89,6 +89,8 @@ Migrations on `main`:
 | `20261214010000_search_admin` | Issue #9 admin tools: embedding log, jobs view, re-index functions (applied to production 2026-12-14) |
 | `20261214020000_search_review_fixes` | PR #33 review: `pg_temp` last in SECURITY DEFINER search functions, hub row lock in `prompy_search_refresh` (test branch; production awaits approval) |
 | `20261214030000_star_rules` | Issue #10: `star_guard` trigger, deadlock-safe per-statement star counts, star rows immutable (Neon test branch `starred-prompts`; production awaits approval and must come after `20261214020000`) |
+| `20261215010000_admin_database_role` | Issue #41: role `prompy_admin_site`, admin views (users, login methods, sessions, prompts, orders, payments, refunds, webhooks), `prompy_admin_read_revision_body`, grants (applied to production 2026-12-15, tested first on a Neon test branch) |
+| `20261215020000_admin_database_role_review_fixes` | Issue #41 PR review: `refunded_minor` counts processed refunds only (+ `pending_refund_minor`), audited admin-only wrappers for the two search functions, audit-boundary note on the body read (applied to production 2026-12-15 after `20261215010000`; tested on Neon test branch `admin-database-role`) |
 
 ## Authentication and access
 
@@ -172,6 +174,20 @@ skeleton and re-renders only that column; the header, heading and sidebar stay.
   are marked by the transaction-local setting `prompy.actor = staff`, which only
   those functions (and the seed script and test helper) set. Details and grants
   for the admin website: `prompy/docs/review-admin.md`.
+- Migration `20261215010000_admin_database_role` (issue #41) creates the admin
+  website's Postgres role `prompy_admin_site` (`NOLOGIN`; the owner sets the
+  password in the Neon console, never in git). It can read only named
+  `admin_*` views plus the earlier review and search views and `hub` / `tag`,
+  and run a short list of audited `SECURITY DEFINER` functions. It cannot read
+  `account`, `session`, `verification`, `rate_limit`, the body tables or raw
+  payment tables, and has no table writes. Prompt text comes only from
+  `prompy_admin_read_revision_body`, which writes `revision.body_view` to
+  `audit_log`. The
+  follow-up migration `20261215020000_admin_database_role_review_fixes` makes
+  the search re-index and retry run through audited admin-only wrappers
+  (`prompy_admin_search_*`) and counts only processed refunds as refunded. The migration also revokes `prompy_search_refresh` from PUBLIC.
+  Every grant is listed in `prompy/docs/admin-database.md` and enforced by
+  `tests/integration/admin-role.test.ts`.
 
 ## Paid prompt access (issue #14)
 
@@ -298,8 +314,11 @@ Admin website (`prompy_admin/.env.example`, set in its own Vercel project):
 | Name | Purpose |
 | --- | --- |
 | `ADMIN_DB_ENVIRONMENT` | `production` or `test`; must match where the site runs (Vercel Production: `production`, Preview and local: `test`) |
-| `DATABASE_URL` | Connection for the limited role `prompy_admin_site` (issue #41, not used yet); Preview and local point at a Neon test branch, never production |
-| `ADMIN_URL` | Public origin of the admin website (issue #42, not used yet) |
+| `DATABASE_URL` | Connection for the limited role `prompy_admin_site` (issue #41; used by staff sign-in from #42); Preview and local point at a Neon test branch, never production |
+| `ADMIN_URL` | Public origin of the admin website, used in emailed links and as the trusted origin (https in production); falls back to Vercel's own URL variables on previews |
+| `ADMIN_AUTH_SECRET` | 32+ random characters; signs the admin sign-in cookies (separate from the app's secret). Separate Production and Preview values |
+| `RESEND_API_KEY` | Resend key that sends the sign-in codes, invites and resets (sending permission only) |
+| `ADMIN_EMAIL_FROM` | The sender line, for example `Prompy Admin <no-reply@prompy.tech>`; the domain must be verified in Resend |
 | `SEARCH_ADMIN_SECRET` | Same name as in the app's table above; used from issue #50 on, admin server only |
 
 Vercel also provides `VERCEL_URL` / `VERCEL_BRANCH_URL`, which previews use as

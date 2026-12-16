@@ -1,5 +1,15 @@
 # Reviewing prompts from the admin website
 
+> **The screens exist (issue #47).** On the admin website, `/review` is the
+> queue and `/review/<version>` is the review page: details, full prompt text
+> (each open is audited as `revision.body_view`), a diff against the live
+> version for updates, possible duplicates, the creator's summary and history,
+> and the three decisions. Reviewers, admins and the superadmin can use them.
+> The read-only views behind them are `admin_review_detail`,
+> `admin_review_variants`, `admin_review_examples`, `admin_review_duplicates`
+> and `admin_creator_summary` (migration `20261215050000_admin_review_views`).
+> The old `/moderation` page in this app was removed.
+
 Prompy's review decisions are made on the separate admin website, which shares
 this app's Neon database. This app has no review screens and no route that
 publishes, approves, rejects or takes a prompt down. Every decision goes through
@@ -65,20 +75,15 @@ messages instead of retrying:
 
 ## Database role for the admin website
 
-Grant the admin role only what it needs. It should not get UPDATE on `prompt`
-or `prompt_revision`: the functions make those changes.
-
-```sql
-GRANT SELECT ON "review_queue", "review_history" TO <admin_role>;
-GRANT SELECT ON "prompt_revision_body", "prompt_variant_body", "example" TO <admin_role>;
-GRANT EXECUTE ON FUNCTION
-  "prompy_review_approve"(uuid, text, text),
-  "prompy_review_request_changes"(uuid, text, text, text),
-  "prompy_review_reject"(uuid, text, text, text),
-  "prompy_moderation_archive"(uuid, text, text),
-  "prompy_moderation_restore"(uuid, text)
-TO <admin_role>;
-```
+The admin website's role, `prompy_admin_site`, is created and granted by
+migration `20261215010000_admin_database_role`; see
+[admin-database.md](admin-database.md) for every grant. For reviews it can read
+`review_queue` and `review_history` and run the five functions above. It
+cannot read the body tables directly: the full text of a version, with each
+model variant, comes from `prompy_admin_read_revision_body(revision, actor)`,
+which checks that the actor is an unbanned `admin` or `reviewer` and writes a
+`revision.body_view` row to `audit_log` on every read. Nothing here can update
+`prompt` or `prompt_revision`: only the functions make those changes.
 
 ## Rules the database enforces for everyone
 

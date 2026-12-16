@@ -1,10 +1,23 @@
+import { can, type Permission } from "./auth/permissions";
+import type { StaffRole } from "./auth/roles";
+
 /**
  * Sidebar entries. Only pages that exist are listed: each admin issue adds its
  * own entry when its page lands, so the menu never links to a missing page.
+ * `permission` hides an entry from roles that lack it; the page itself checks
+ * again, and the server is the only real gate.
  */
-export type NavItem = { href: string; label: string; icon: "overview" };
+export type NavItem = { href: string; label: string; icon: "overview" | "staff" | "review" | "audit" | "users"; permission: Permission };
 
-export const NAV_ITEMS: readonly NavItem[] = [{ href: "/", label: "Overview", icon: "overview" }];
+export const NAV_ITEMS: readonly NavItem[] = [
+  { href: "/", label: "Overview", icon: "overview", permission: "overview.view" },
+  { href: "/review", label: "Review", icon: "review", permission: "review.decide" },
+  { href: "/users", label: "Users", icon: "users", permission: "user.view" },
+  { href: "/audit", label: "Audit log", icon: "audit", permission: "audit.own" },
+  { href: "/staff", label: "Staff", icon: "staff", permission: "staff.view" },
+];
+
+export const navFor = (role: StaffRole): NavItem[] => NAV_ITEMS.filter((item) => can(role, item.permission));
 
 export function isActive(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);

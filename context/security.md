@@ -24,7 +24,8 @@ new work can avoid them up front.
       database function** (`prompy_admin_read_revision_body`, issue #41). No
       app-side admin bypass, no SELECT on body tables for the admin role.
 - [ ] **Public preview is its own text.** The draft validator and submission
-      refuse a preview that shares 60 characters in a row with the prompt.
+      refuse a paid prompt's preview that shares 60 characters in a row with
+      the prompt.
 - [ ] **Logs carry no content.** Log unexpected errors with `logServerError`
       (class, Prisma code, target, stack frame), never the error message, which
       can echo query arguments.
@@ -89,8 +90,109 @@ new work can avoid them up front.
       `test` on previews and local runs, else the site answers 503
       (`lib/server/env-rules.ts`). No secret-looking `NEXT_PUBLIC_` variable.
       Error pages show a digest, never the error text. The admin site runs no
-      migrations. Staff sign-in, permissions and the audited write pipeline
-      come with #42 and #43; add their checklist items then.
+      migrations. Staff sign-in is the next item; permissions and the audited
+      write pipeline come with #43.
+- [ ] **Admin database role** (`prompy_admin_site`, issue #41; staff login tables from #42). The admin
+      site connects only with this role, never the owner string. It reads
+      named views with named columns (no password, token, payload or prompt
+      text), has no table writes, and runs only the listed `SECURITY DEFINER`
+      functions (search path pinned with `pg_temp` last, EXECUTE revoked from
+      PUBLIC). Prompt text is read only through
+      `prompy_admin_read_revision_body`, which checks the actor and audits
+      every read (in the caller's own transaction: the site must call it in
+      autocommit, a caller that rolls back loses the audit row; accepted by
+      the owner for now, revisit with #43). Search re-index and retry run
+      only through audited admin-only wrappers. Any new admin grant is a new migration plus a line in
+      `prompy/docs/admin-database.md` and in `tests/integration/admin-role.test.ts`;
+      payment webhook payloads are never exposed, only the summary view.
+- [ ] **Admin website sign-in** (issue #42, Better Auth, tables `admin_*`
+      separate from the member tables, so a member session is never valid
+      here). Invite-only: no sign-up. A login exists only for a Prompy
+      account whose role is reviewer, admin or superadmin; the role is read
+      from `user.role` (view `admin_staff_access`) on **every request**, so a
+      demotion, ban or email change ends access at once (a trigger also
+      deletes the sessions). Two steps: email and password, then a 6-digit
+      code emailed through Resend (5 minutes, single use, stored hashed, 5
+      wrong tries kill it, 10 wrong in a row lock the login 15 minutes, one
+      email a minute and five an hour per login). No authenticator app and no
+      backup codes. The password alone never creates a session
+      (`two_factor_enabled` is CHECK-forced true, and the flow refuses a
+      session that has no second step). 5 wrong passwords lock the login 15
+      minutes, doubling to a day. Same answer and similar work for an unknown
+      email, a member without a login, a locked or demoted login (no user
+      enumeration). Sessions 8 hours absolute, 30 minutes idle, no cookie
+      cache, `__Host-` `Secure` `HttpOnly` `SameSite=Strict` cookies. No public
+      `/api/auth` route: Better Auth is only called from our own functions,
+      behind our limits, which are kept in the database (`admin_rate_limit`).
+      Risky actions need a code confirmed in the last 10 minutes (step-up).
+      Emailed links use `ADMIN_URL`, never a request header; invite (24 h) and
+      reset (60 min) tokens are 256-bit, single use, stored only as a hash.
+      Only the superadmin (set only by the owner with `npm run auth:set-role`)
+      can invite staff or change reviewer/admin roles, through audited
+      database functions; nobody can change the superadmin. Sign-in activity
+      goes to the append-only `admin_auth_event` (email only as a hash, kept 180
+      days). The admin role may write only the `admin_*` login tables
+      (`tests/integration/admin-role.test.ts` lists them). Mailbox compromise
+      plus the password is the weak point: staff mailboxes need their own
+      two-step sign-in.
+- [ ] **Every admin write uses `adminAction`** (issue #43,
+      `prompy_admin/lib/server/admin-action.ts`). One permission from the table
+      in `lib/auth/permissions.ts` per action; the wrapper checks, in order,
+      same origin, the session and the person's current role, the permission
+      (before the input is read), a code confirmed in the last 10 minutes for
+      destructive actions, the input (zod, unknown keys refused, caps), a
+      30-a-minute write limit, then one database function in one transaction;
+      unknown errors show a plain message and log only the error type. A unit
+      test checks every action against every role and fails if an admin Server
+      Action file exports a function that does not go through the wrapper. The
+      database functions check the actor's role again. Reviewers may review and
+      take prompts down; only admins restore; nobody acts on their own prompt;
+      only the superadmin manages staff. Hiding a button is never the gate.
+- [ ] **Admin review screens** (issue #47). Reviewers, admins and the superadmin
+      only (`review.decide`; the text needs `prompt.read_text`). The review page
+      reads details from read-only views with named columns, never the prompt
+      text; the text comes only from `prompy_admin_read_revision_body`, one
+      version at a time, so every open writes `revision.body_view` (two for an
+      update: the new and the live version). Text is rendered as plain text
+      (React escapes it; no HTML, no markdown), is never in a URL, and the page
+      sends `no-referrer`. The reviewer id is always the signed-in person, never
+      a form field. Notes are capped at 2,000 characters in the form, the schema
+      and the database. Reject also needs an explicit confirmation field. The
+      queue's filters and cursor are validated, and the cursor is a signed-off
+      shape (timestamp and UUID only). Each decision is bound to the submission
+      the reviewer loaded (hidden `submittedAt`, checked in SQL under the
+      decision lock by `prompy_admin_review_*`), so a version withdrawn, edited
+      and submitted again cannot be decided from an old tab. The admin role may
+      run only those bound wrappers, not the unbound `prompy_review_*` functions.
+      Message lookups from the address use own keys only. The old `/moderation`
+      page is gone.
+- [ ] **Audit viewer** (issue #44). The admin role cannot read `audit_log` or
+      the `admin_audit_log` view; it reads the log only through
+      `prompy_admin_audit_page`, `_actions`, `_export` and
+      `prompy_admin_auth_events_page`, which check the asker in SQL: an admin or
+      superadmin sees everything, a reviewer only their own entries (any actor
+      filter they send is ignored), anyone else is refused. Staff show by handle
+      and name, never email. Entry details are shown as escaped plain text with
+      secret-looking keys hidden (nothing secret is written on purpose). Filters,
+      dates and cursors are validated before use. The staff sign-in tab is for
+      admins only and shows an unknown login as a 10-character hash. CSV export
+      is admin only, needs a fresh emailed code, is capped at 5,000 rows with
+      details cut at 300 characters, neutralises spreadsheet formulas, and the
+      database function writes the `audit.export` entry in the same statement
+      that reads the rows. Entries stay append-only (no UPDATE or DELETE right).
+- [ ] **Admin user directory** (issue #45). Admins only (`user.view`; addresses
+      and browsers need `user.view_network`, also admin-only). Data comes only
+      from views (`admin_user_overview`, `admin_user_login_methods`,
+      `admin_user_sessions`, `admin_user_follows`, `admin_user_activity`,
+      `admin_prompt_overview`, `admin_order_overview`), never the user, account
+      or session tables: no password hash, provider token, provider account id
+      or session token. Search is a bound parameter with `%` `_` `\` escaped, 2 to
+      80 characters, never logged. Filters, dates and the cursor are validated.
+      Opening a user page writes `user.view` through
+      `prompy_admin_audit_user_view` (admins only, in SQL) before anything is
+      read; the directory list is not audited. The page sends `no-referrer`, shows
+      initials instead of loading an avatar from an outside host, and caps the
+      follow lists at 50. Read-only: bans and role changes come in a later issue.
 - [ ] **Secrets stay server-side**, by name only in docs.
 
 ## Bug classes found in review (CodeRabbit), with the fix pattern

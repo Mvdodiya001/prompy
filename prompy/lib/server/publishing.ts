@@ -96,16 +96,18 @@ export async function submitForReview(ownerId: string, promptId: string, revisio
       throw new HttpError(409, "This prompt was taken down, so it can't be updated.");
     }
 
+    const paid = (open.proposedAccess ?? prompt.access) === "paid";
     const missing = missingForReady({
       summary: open.summary,
       hasBody: open.body !== null,
       hasActiveHub: Boolean(open.hub?.isActive),
-      paid: (open.proposedAccess ?? prompt.access) === "paid",
+      paid,
       preview: open.lockedPreview,
     });
     // An incomplete submission is refused before anything is counted.
     if (missing.length) return { ok: false as const, missing };
-    if (open.lockedPreview && (await previewCopiesBody(tx, open.id, open.lockedPreview))) {
+    // Only a paid prompt shows its preview; a free draft may keep a hidden one.
+    if (paid && open.lockedPreview && (await previewCopiesBody(tx, open.id, open.lockedPreview))) {
       throw new HttpError(422, PREVIEW_COPY_MESSAGE);
     }
 

@@ -1,0 +1,187 @@
+# Admin website database access
+
+The separate admin website (`prompy_admin/`) connects to the same Neon database
+with its **own Postgres role, `prompy_admin_site`**, never with the owner
+connection string. Migrations `20261215010000_admin_database_role` and
+`20261215020000_admin_database_role_review_fixes` (PR review: pending refunds,
+audited search wrappers) create the role and everything below. `tests/integration/admin-role.test.ts` connects as
+the role and fails if any grant here changes without this page changing too.
+
+Plan and security model: `context/admin-website-plan.md` (issue #41).
+
+## What the role is
+
+- Created `NOLOGIN` by the migration. It has no superuser, create-database,
+  create-role, replication or bypass-RLS right (a test checks this).
+- Role defaults: `statement_timeout = 15s`, `idle_in_transaction_session_timeout
+  = 30s`, `lock_timeout = 5s`, `search_path = public`. They apply when the role
+  logs in.
+- No `CREATE` on the `public` schema, no sequence rights, no table rights except
+  the `SELECT` grants below and the staff login tables (next section), no
+  `prisma migrate`.
+- Views run with their owner's rights, so the role reads a view without any right
+  on the tables behind it. Every view lists its columns by name, so a column added
+  to a table later is not exposed by accident, and uses `security_barrier`.
+
+## Setting up the login (once per database, by the owner)
+
+The migration never sets a password. In the Neon console, SQL editor, as the
+owner, on **each** branch that an admin site will use (production and the test
+branch):
+
+```sql
+ALTER ROLE prompy_admin_site LOGIN PASSWORD '<a long random password>';
+```
+
+Then build the connection string for the admin Vercel project's `DATABASE_URL`
+(Production: the production branch host; Preview: the test branch host) with
+user `prompy_admin_site`. Keep it in Vercel only. Never put it in git, in
+`context/`, or in a chat. To rotate, run `ALTER ROLE ... PASSWORD` again and
+update Vercel. To switch the role off, run both statements, in this order:
+
+```sql
+ALTER ROLE prompy_admin_site NOLOGIN;
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'prompy_admin_site';
+```
+
+`NOLOGIN` stops new connections only; a connection that is already open keeps
+its access until it ends, so the second statement closes it. Then check that
+`SELECT count(*) FROM pg_stat_activity WHERE usename = 'prompy_admin_site'` is
+0. (Neon's pooler may hold the role's connections open for a short while; run
+the check again after a minute.)
+
+## Every grant
+
+### Read: admin views made for the admin website
+
+| View | Shows | Leaves out |
+| --- | --- | --- |
+| `admin_user_overview` | id, name, email, verified, role, ban state (`is_banned_now` ignores an expired ban), handle, official flag, follower counts, prompt, star, paid-order and active-session counts | passwords, tokens |
+| `admin_user_login_methods` | user id, provider (`credential`, `google`, `github`), linked date, `has_password` yes or no | password hash, access, refresh and id tokens, the provider's account id |
+| `admin_user_sessions` | session id, user id, created, updated, expires, active flag, IP, user agent, impersonated by | the session token |
+| `admin_prompt_overview` | prompt id, slug, owner, type, visibility, status, access, price, stars, takedown fields, published and newest version, title, hub | all prompt text |
+| `admin_order_overview` | order, buyer, prompt, amount, status, provider order id, entitlement status and dates, payment count | |
+| `admin_payment_log` | payment, order, buyer, provider payment id, status, amount, method, error code, captured date, `refunded_minor` (processed refunds only) and `pending_refund_minor` (refunds not yet processed; failed ones count in neither) | |
+| `admin_refund_log` | refund, payment, order, provider refund id, amount, status, reason | |
+| `admin_webhook_log` | provider, event id, event type, status, error cut to 200 characters, received and processed times | the raw payload (customer and provider details) |
+
+The commerce views return no rows until payments are connected (issue #15).
+
+### Read: views and tables from earlier issues
+
+| Object | From | Purpose |
+| --- | --- | --- |
+| `review_queue`, `review_history` | issue #11, `docs/review-admin.md` | review queue and decisions |
+| `search_index_status`, `search_embedding_jobs`, `search_embedding_log` | issue #9, `docs/search.md` | embedding status, jobs and logs per prompt |
+| `hub`, `tag` | issue #6 | public taxonomy data; changes go through functions added in #49, not table grants |
+
+### Read and write: the staff login tables (issue #42, migration `20261215030000_admin_staff_sign_in`)
+
+The one exception to "no table writes". Better Auth must create sessions and
+one-time codes, so the role has exactly these rights on the eight `admin_*`
+tables, and on no member or content table:
+
+| Table | Rights |
+| --- | --- |
+| `admin_user`, `admin_account`, `admin_two_factor`, `admin_invite` | SELECT, INSERT, UPDATE |
+| `admin_session`, `admin_verification`, `admin_rate_limit` | SELECT, INSERT, UPDATE, DELETE |
+| `admin_auth_event` | SELECT, INSERT (append-only: a trigger refuses UPDATE and DELETE, apart from the foreign key clearing its link when a login is deleted) |
+
+Read-only views: `admin_staff_access` (is this login still allowed in: role,
+ban and email read from the Prompy account on every request) and
+`admin_staff_list` (the superadmin's staff page, no password hash).
+`admin_account` holds the staff password hash and `admin_verification` holds
+hashed one-time codes: they are readable because signing people in needs them,
+so this role's connection string is as sensitive as a password store.
+
+Audited functions, superadmin only (they check the actor, write `audit_log`):
+`prompy_admin_invite_staff`, `prompy_admin_set_staff_role`,
+`prompy_admin_remove_staff`, and from issue #43
+`prompy_admin_set_login_disabled`, `prompy_admin_revoke_staff_sessions` and
+`prompy_admin_reissue_invite` (migration `20261215040000_admin_permissions`).
+That migration also lets a reviewer run the review and takedown functions;
+`prompy_moderation_restore` additionally needs an admin or superadmin. The owner-only `prompy_admin_purge_auth_events(days)`
+deletes sign-in records older than 180 days (not granted to the role).
+
+### Read: review screens (issue #47, migration `20261215050000_admin_review_views`)
+
+Read-only views for the review queue and review page, each listing its columns
+by name with `security_barrier`: `admin_review_detail` (a version's details,
+price change and owner state, never its text), `admin_review_variants`,
+`admin_review_examples`, `admin_review_duplicates` (other prompts with the same
+text hash) and `admin_creator_summary` (handle, counts and decision totals; no
+email, login method or purchase). Prompt text still comes only from
+`prompy_admin_read_revision_body`.
+
+### Read: the audit log (issue #44, migration `20261215060000_admin_audit_viewer`)
+
+The role still cannot read `audit_log`, and the new `admin_audit_log` view
+(the log joined to the actor's handle and name) is owner-only too. The role
+reads the log through four `SECURITY DEFINER` functions that check the asker in
+SQL: `prompy_admin_audit_page` and `prompy_admin_audit_actions` (admin and
+superadmin see everything, a reviewer only their own entries),
+`prompy_admin_auth_events_page` (staff sign-in events, admins only) and
+`prompy_admin_audit_export` (admins only; writes the `audit.export` entry in the
+same statement that reads the rows, at most 5,000 rows, details cut at 300
+characters).
+
+### Read: the user directory (issue #45, migration `20261215080000_admin_user_directory`)
+
+`admin_user_follows` (who follows whom, by handle and name) and `admin_user_activity`
+(reports filed, reports about a person's prompts, active entitlements) join the
+existing `admin_user_overview`, `admin_user_login_methods` and `admin_user_sessions`.
+None has a password, token, session token or provider account id. The function
+`prompy_admin_audit_user_view(actor, user)` (admins only) writes the `user.view`
+audit entry when a user's page is opened.
+
+### Run: audited functions (all `SECURITY DEFINER`, `search_path = public, pg_temp`, EXECUTE revoked from PUBLIC)
+
+| Function | Does |
+| --- | --- |
+| `prompy_admin_review_approve(uuid, text, text, timestamptz)`, `prompy_admin_review_request_changes(uuid, text, text, text, timestamptz)`, `prompy_admin_review_reject(uuid, text, text, text, timestamptz)` | review decisions bound to the submission time the reviewer saw; a version submitted again since is refused as stale. They call the unbound `prompy_review_*` functions (`docs/review-admin.md`), which the role can no longer run |
+| `prompy_moderation_archive(uuid, text, text)`, `prompy_moderation_restore(uuid, text)` | staff takedown and restore |
+| `prompy_admin_search_reindex(actor, uuid[], boolean)`, `prompy_admin_search_retry_failed(actor)` | queue embeddings. Wrappers that check the actor is an unbanned `admin` (reviewers are refused), call the search functions and write the `audit_log` row (`search.reindex`, `search.retry_failed`) in the same transaction. The role cannot run the underlying `prompy_search_admin_*` functions directly |
+| `prompy_admin_read_revision_body(uuid, text)` | the only way to read prompt text: checks the actor is an unbanned `admin` or `reviewer`, returns the main text and each variant's text, and writes an `audit_log` row (`revision.body_view`) in the same transaction |
+
+**Limit of the read audit.** The audit row is written inside the caller's own
+transaction, as for every function here. Called as one statement (autocommit)
+the read and its audit row commit together. A caller that opens a transaction,
+reads, and rolls back also loses the audit row, and a database function cannot
+commit outside its caller's transaction. So the admin site must always call this
+function in autocommit, and the guarantee is only as strong as the site's own
+code. The owner accepted this limit for now. A stronger boundary (for example a
+committed access ticket checked before the text is returned) can be added with
+the audited-action pipeline, issue #43.
+
+The helpers `prompy_admin_check_staff`, `prompy_admin_check_admin`,
+`prompy_review_check_reviewer`, `prompy_review_lock`, the unaudited
+`prompy_search_admin_reindex` and `prompy_search_admin_retry_failed`, and
+`prompy_search_refresh` are not executable by the role
+or by PUBLIC. (`prompy_search_refresh` was open to PUBLIC before this migration;
+only triggers, running as the owner, call it.)
+
+## Never granted (the migration revokes everything first)
+
+- `account` (password hashes, OAuth tokens), `session` (tokens), `verification`,
+  `rate_limit`.
+- `prompt_revision_body` and `prompt_variant_body` (read only through the
+  function above), `example`.
+- `payment_webhook_event`, `payment`, `refund`, `purchase_order`, `entitlement`
+  (read only through the commerce views).
+- `user`, `profile`, `prompt`, `prompt_revision`, `audit_log`, `job_outbox`
+  (read only through views; the audit log viewer comes with issue #44).
+- `INSERT`, `UPDATE`, `DELETE` or `TRUNCATE` on any table or view. Later admin
+  actions (ban, role change, takedown and so on) are new `SECURITY DEFINER`
+  functions that check the actor, lock rows, refuse stale changes and write
+  `audit_log`; each one adds its own `GRANT EXECUTE` and a line here and in the
+  test's list.
+
+## Changing the grants
+
+1. Add a new migration (never edit this one) and update this page.
+2. Update `READABLE` or `RUNNABLE` in `tests/integration/admin-role.test.ts`.
+3. Run `npm run test:db` and `npm run db:drift` on a Neon test branch, then ask
+   the owner before touching production.
+
+The test acts as the role with `SET LOCAL ROLE`, so it needs no password, and it
+rolls back everything it creates.

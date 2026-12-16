@@ -124,6 +124,18 @@ describe("orders become paid only with a verified payment", () => {
     assert.equal(bought.outcome, "granted");
     await refusedWith(db.purchaseOrder.update({ where: { id: bought.orderId }, data: { amountMinor: 1 } }), /prompy_order_bad_move/);
     await refusedWith(db.purchaseOrder.update({ where: { id: bought.orderId }, data: { buyerId: users.stranger } }), /prompy_order_bad_move/);
+    // Only deleting the buyer's account may clear the buyer.
+    await refusedWith(db.purchaseOrder.update({ where: { id: bought.orderId }, data: { buyerId: null } }), /prompy_order_bad_move/);
+  });
+
+  it("clears the buyer when their account is deleted", async () => {
+    const leaver = `pa-leaver-${run}`;
+    await makeUser(leaver);
+    const bought = await purchases.buyForTest(db, { buyerId: leaver, ...paid });
+    await db.user.delete({ where: { id: leaver } });
+    const order = await db.purchaseOrder.findUniqueOrThrow({ where: { id: bought.orderId } });
+    assert.equal(order.buyerId, null);
+    assert.equal(order.status, "paid");
     await refusedWith(
       db.purchaseOrder.update({ where: { id: bought.orderId }, data: { status: "failed", paidAt: null } }),
       /prompy_order_bad_move/,
@@ -223,6 +235,13 @@ describe("who reads the paid prompt", () => {
       db.entitlement.update({
         where: { id: entitlement.id },
         data: { status: "revoked", revokedAt: new Date(), revokeReason: "refund" },
+      }),
+      /entitlement_revoked_state/,
+    );
+    await refusedWith(
+      db.entitlement.update({
+        where: { id: entitlement.id },
+        data: { status: "revoked", revokedAt: new Date(), revokeReason: null },
       }),
       /entitlement_revoked_state/,
     );

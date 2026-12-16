@@ -59,7 +59,6 @@ export function parseDraft(input: unknown): ParseResult {
 
   const preview = text(raw.preview).trim();
   tooLong("preview", preview, LIMITS.preview, "The public preview");
-  if (!errors.preview && previewRepeatsPrompt(preview, body)) errors.preview = PREVIEW_COPY_MESSAGE;
 
   const exampleInput = text(raw.exampleInput).trim();
   const exampleOutput = text(raw.exampleOutput).trim();
@@ -106,6 +105,11 @@ export function parseDraft(input: unknown): ParseResult {
     if (priceMinor === null) {
       errors.price = `Enter a whole-rupee price from 1 to ${LIMITS.priceRupeesMax.toLocaleString("en-IN")}.`;
     }
+  }
+
+  // Only a paid prompt shows its preview. Skip the scan for a body already over its limit.
+  if (access === "paid" && !errors.body && !errors.preview && previewRepeatsPrompt(preview, body)) {
+    errors.preview = PREVIEW_COPY_MESSAGE;
   }
 
   if (Object.keys(errors).length) return { ok: false, errors };

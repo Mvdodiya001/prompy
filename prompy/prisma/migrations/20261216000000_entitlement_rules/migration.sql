@@ -28,7 +28,7 @@ ALTER TABLE "entitlement" ALTER COLUMN "updated_at" DROP DEFAULT;
 
 ALTER TABLE "entitlement" ADD CONSTRAINT "entitlement_revoked_state" CHECK (
     ("status" = 'active' AND "revoked_at" IS NULL AND "revoke_reason" IS NULL)
-    OR ("status" = 'revoked' AND "revoked_at" IS NOT NULL
+    OR ("status" = 'revoked' AND "revoked_at" IS NOT NULL AND "revoke_reason" IS NOT NULL
         AND "revoke_reason" IN ('chargeback', 'fraud', 'staff'))
 );
 
@@ -74,10 +74,12 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    -- Clearing the buyer is allowed only on its own (ON DELETE SET NULL).
+    -- The buyer may only be cleared once their account is gone (ON DELETE SET NULL).
     IF NEW."prompt_id" IS DISTINCT FROM OLD."prompt_id" OR NEW."revision_id" IS DISTINCT FROM OLD."revision_id"
        OR NEW."amount_minor" IS DISTINCT FROM OLD."amount_minor" OR NEW."currency" IS DISTINCT FROM OLD."currency"
-       OR (NEW."buyer_id" IS DISTINCT FROM OLD."buyer_id" AND NEW."buyer_id" IS NOT NULL) THEN
+       OR (NEW."buyer_id" IS DISTINCT FROM OLD."buyer_id" AND (
+           NEW."buyer_id" IS NOT NULL
+           OR EXISTS (SELECT 1 FROM "user" u WHERE u."id" = OLD."buyer_id"))) THEN
         RAISE EXCEPTION 'prompy_order_bad_move: an order''s buyer, prompt and amount are fixed' USING ERRCODE = 'check_violation';
     END IF;
 

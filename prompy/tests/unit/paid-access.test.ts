@@ -96,6 +96,10 @@ describe("public preview may not repeat the prompt", () => {
     assert.equal(result.ok, false);
     assert.equal(!result.ok && result.errors.preview, PREVIEW_COPY_MESSAGE);
   });
+
+  it("ignores the hidden preview a free draft keeps", () => {
+    assert.equal(parseDraft({ title: "Launch email", body, preview: body, access: "free" }).ok, true);
+  });
 });
 
 describe("server error logging", () => {

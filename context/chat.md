@@ -212,6 +212,153 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   `VERCEL_TOKEN`) and skips the deploy with a warning until it and
   `VERCEL_ADMIN_PROJECT_ID` both exist.
 
+## 2026-12-15 (issue #41, admin database role)
+
+- Owner asked what #41 is for, then what the admin role can access, then asked
+  that it also read the payment log. Agreed: read-only through views, no raw
+  tables or webhook payloads, reviewers cut off at the site layer.
+- Owner asked for the plan and the build in one go. Built migration
+  `20261215010000_admin_database_role`, `prompy/docs/admin-database.md` and
+  `tests/integration/admin-role.test.ts` (47 checks that connect as the role).
+  Found along the way: the local `.env.local` `DATABASE_URL` points at the
+  production branch, so tests and migrations were run with `DATABASE_URL`
+  set to the Neon test branch `starred-prompts` (the migration before it,
+  `publishing_workflow`, was applied there first). Neon's owner role cannot set
+  superuser-level role attributes, so the migration relies on `CREATE ROLE`
+  defaults and a test checks them. `prompy_search_refresh` was open to PUBLIC;
+  now revoked. Production is not touched: it awaits the owner's approval, then
+  the owner sets the role's password in the Neon console.
+- CodeRabbit reviewed PR 63 (4 comments). Fixed: switch-off procedure now also
+  terminates open connections; `refunded_minor` counts processed refunds only
+  (pending shown apart); the search re-index and retry run through audited
+  admin-only wrappers (the role has no `INSERT` on `audit_log`). Not fixable in
+  a function: a caller that rolls back loses the body-read audit row; the admin
+  site must call it in autocommit. Owner chose to accept this for now (option A)
+  and revisit a committed access ticket with #43.
+  Done as migration `20261215020000_admin_database_role_review_fixes`. The
+  earlier test branch `starred-prompts` had been deleted, so a new Neon test
+  branch `admin-database-role` (from production) was created and both migrations
+  applied to it from scratch.
+- PR 63 merged. With the owner's approval, both migrations were applied to
+  production on 2026-12-15 after the backup branch
+  `backup-before-admin-role-2026-12-15`. Checked on production: `db:drift` empty;
+  the role cannot log in, has no special rights, reads exactly the 15 listed
+  views and tables, writes nothing, reads none of `account`, `session`,
+  `verification`, `rate_limit`, the body tables or `payment_webhook_event`;
+  `prompy_search_refresh` is closed to PUBLIC; the app answers 200.
+  Still to do by the owner: set the role's password in the Neon console and put
+  the connection string in the admin Vercel project (steps in
+  `prompy/docs/admin-database.md`).
+
+## 2026-12-15 (issue #42, staff sign-in)
+
+- Owner changed the plan: two-factor by **email code** for all staff (no
+  authenticator app), Better Auth, secure; the owner's own account is the
+  **superadmin**, who alone can set who is a reviewer or admin. Cloudflare
+  Email Sending needs the Paid plan, so mail goes through **Resend** from
+  `no-reply@prompy.tech` (domain verified by the owner).
+- Built on branch `admin-staff-sign-in`: migration
+  `20261215030000_admin_staff_sign_in` (eight `admin_*` tables, `superadmin` in
+  the role checks, staff views, audited invite/role/remove functions, narrow
+  grants), the admin site's sign-in, code, invite, reset, step-up and staff
+  pages, `proxy.ts` gating, 46 unit tests and 23 end-to-end tests (also run as
+  the limited role). Not applied to production yet.
+- The main app already sends verification and reset email through Resend; it
+  only needs `RESEND_API_KEY` and `EMAIL_FROM` set in its Vercel project.
+- With the owner's approval the #42 migration was applied to production on
+  2026-12-15 after the backup branch `backup-before-admin-sign-in-2026-12-15`.
+  Checked: `db:drift` empty; the admin role writes exactly the eight `admin_*`
+  tables and nothing else, reads none of `account`, `session`, `verification`,
+  `rate_limit`, the body tables, the webhook table or `audit_log`, and runs
+  exactly the 11 listed functions; one verified, unbanned superadmin exists.
+  Still to do by the owner after the merge: `npm run admin:bootstrap`.
+
+## 2026-12-15 (issue #43, permissions)
+
+- #42 merged. Owner approved the #43 plan with the recommended answers:
+  reviewers can review and take down (admins restore), staff management stays
+  with the superadmin, nobody reviews their own prompt.
+- Built on `admin-permissions`: the permission table and its action x role
+  tests, the `adminAction` wrapper (with a test that no admin Server Action
+  skips it), the Staff page actions on top of it plus switch off/on, sign out
+  everywhere and send a new invite, and migration
+  `20261215040000_admin_permissions` (tested on a Neon test branch, not applied
+  to production).
+- With the owner's approval the #43 migration was applied to production on
+  2026-12-15 after the backup branch `backup-before-admin-permissions-2026-12-15`.
+  Checked: no drift; the admin role runs exactly the 14 listed functions (the
+  three new ones included, none open to PUBLIC), writes no table outside the
+  `admin_*` login tables, and the review check accepts reviewers.
+
+## 2026-12-15 (issue #47, review queue)
+
+- #43 merged and applied. Owner approved the #47 plan with the recommended
+  answers (no emailed code for reject, in-house line diff, show copies, remove
+  the demo `/moderation` page).
+- Built on `admin-review-queue`: queue (`/review`) and review page
+  (`/review/<version>`), the three decisions through `adminAction`, five
+  read-only views (migration `20261215050000_admin_review_views`), unit tests for
+  the diff, filters, cursor and forms, and end-to-end tests of the queue and
+  every decision path on a Neon test branch. The migration is not applied to
+  production yet.
+- With the owner's approval the #47 migration was applied to production on
+  2026-12-15 after the backup branch `backup-before-admin-review-views-2026-12-15`.
+  Checked: no drift; the five views are readable by the admin role and writable
+  by nobody; no secret table is readable; no sensitive-looking column in the
+  views; the role still writes only the `admin_*` tables. One real version was
+  waiting in the review queue.
+
+## 2026-12-15 (issue #44, audit viewer)
+
+- #47 applied to production; its PR (#68) was still open, so #44 was branched
+  from it and opened against that branch. Owner approved the #44 plan with the
+  recommended answers (SQL-enforced reviewer scope, server-action CSV, hide
+  secret-looking keys, leave the 180-day purge to #57).
+- Built on `admin-audit-viewer`: `/audit` (filters, paging, details, trail links),
+  the staff sign-in tab, CSV export, migration `20261215060000_admin_audit_viewer`
+  and tests (unit, plus end-to-end on a Neon test branch). Not applied to
+  production yet.
+- With the owner's approval the #44 migration was applied to production on
+  2026-12-15 after the backup branch `backup-before-admin-audit-viewer-2026-12-15`.
+  Checked: no drift; the four audit functions are runnable by the admin role,
+  none open to PUBLIC, all with a pinned search path; the role cannot read or
+  write `audit_log` and cannot read `admin_audit_log`; it still writes only the
+  `admin_*` tables.
+## 2026-12-15 (issue #47, code review fixes)
+
+- CodeRabbit comments on #68 were checked against the code; all six held and
+  were fixed: decisions bound to the loaded submission (new migration
+  `20261215070000_admin_review_decision_binding`), full text of both versions
+  when a diff is too long, messages for generic failures, price warning only when
+  the price really changes, own-key message lookups, and the archived-prompt
+  wording. The queue tests now follow cursors. The new migration is not applied
+  to production yet.
+- With the owner's approval migration `20261215070000_admin_review_decision_binding`
+  was applied to production on 2026-12-16 after the backup branch
+  `backup-before-admin-review-binding-2026-12-16` (the oldest backup,
+  `backup-before-hybrid-search-2026-12-14`, was deleted to stay under Neon's
+  branch limit). Checked: no drift; the role runs the three bound wrappers and no
+  longer the unbound `prompy_review_*` functions; none open to PUBLIC; search
+  paths pinned; the role still writes only `admin_*` tables.
+
+## 2026-12-16 (issue #45, user directory)
+
+- #44 was merged (with the #47 review fixes). The binding migration for #47 was
+  applied to production after a backup; the oldest backup branch was deleted to
+  stay under Neon's branch limit.
+- Owner approved the #45 plan with the recommended answers. Built on
+  `admin-user-directory`: `/users` (search, filters, paging), `/users/<id>` (account,
+  login methods, sessions, follows, prompts by status, purchases, audit links),
+  migration `20261215080000_admin_user_directory` and tests. Not applied to
+  production yet.
+- With the owner's approval the #45 migration was applied to production on
+  2026-12-16 after the backup branch `backup-before-admin-user-directory-2026-12-16`
+  (the oldest backup, `backup-before-star-rules-2026-12-14`, was deleted to stay
+  under Neon's branch limit). Checked: no drift; the two new views are readable
+  and not writable by the role; the audit function is runnable by the role, not
+  by PUBLIC, search path pinned; no email, password, token or hash column in the
+  new views; no secret table readable; the role still writes only `admin_*`.
+
 ## 2026-12-15: Paid prompt access control (issue #14)
 
 - Audit found the paid lock already enforced at the data boundary (#27, #38);
@@ -225,3 +372,9 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   checkout page. No separate text endpoint. App DB role is a later follow-up.
 - Owner asked that the work happen in the local folder itself, not a separate
   worktree; it moved to branch `paid-prompt-access` there.
+
+## 2026-12-16: PR 64 review fixes (issue #14)
+
+- Merged the admin site work from main into PR 64 and resolved the `context/` conflicts.
+- Fixed the CodeRabbit comments: the preview-copy check runs only for paid drafts and skips an oversized body; one visibility reading decides both who may see a listing and which version they see; a revoked entitlement must carry a reason; an order's buyer may be cleared only when the account is deleted.
+- The #41 admin test fixture now pays an order through a captured payment, because the database refuses an order inserted as `paid`.

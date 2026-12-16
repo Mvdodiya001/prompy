@@ -2,7 +2,6 @@ import "server-only";
 import { db } from "@/lib/db";
 import {
   canReadPromptText,
-  canViewListing,
   isOwner,
   isPubliclyListed,
   keepsBuyerAccess,
@@ -112,7 +111,8 @@ export async function decidePromptAccess(
   const showSamples = serverEnv.showSampleContent;
   const listed = isPubliclyListed(listing, showSamples);
 
-  if (canViewListing(listing, viewerId, showSamples)) {
+  // One reading of the clock (bans expire) decides both admission and which revision is shown.
+  if (listed || owner) {
     const revisionId = await visibleRevisionId(listing, listed);
     if (!revisionId) return null;
     const entitled =
