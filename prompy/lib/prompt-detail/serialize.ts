@@ -231,6 +231,7 @@ export function toPromptDetail(
     currency: paid ? listing.currency : null,
     starCount: listing.starCount,
     revision: revision.version,
+    revisionId: revision.id,
     visibility: listing.visibility,
     status: listing.status,
     isSample: listing.isSeed,

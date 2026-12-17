@@ -91,7 +91,7 @@ Migrations on `main`:
 | `20261214030000_star_rules` | Issue #10: `star_guard` trigger, deadlock-safe per-statement star counts, star rows immutable (Neon test branch `starred-prompts`; production awaits approval and must come after `20261214020000`) |
 | `20261215010000_admin_database_role` | Issue #41: role `prompy_admin_site`, admin views (users, login methods, sessions, prompts, orders, payments, refunds, webhooks), `prompy_admin_read_revision_body`, grants (applied to production 2026-12-15, tested first on a Neon test branch) |
 | `20261215020000_admin_database_role_review_fixes` | Issue #41 PR review: `refunded_minor` counts processed refunds only (+ `pending_refund_minor`), audited admin-only wrappers for the two search functions, audit-boundary note on the body read (applied to production 2026-12-15 after `20261215010000`; tested on Neon test branch `admin-database-role`) |
-| `20261216070000_report_rules` | Issue #17: `report_guard` trigger (requires reporter, initial `open` state, details >= 10 chars, non-owner, publicly listed or entitled buyer on owner-archived paid prompt) and `report_prompt_immutable` (pending Neon test branch & production approval) |
+| `20261216080000_report_rules` | Issue #17: `report_guard` trigger (requires reporter, initial `open` state, details >= 10 chars, non-owner, publicly listed or entitled buyer on owner-archived paid prompt of non-banned creator) and `report_prompt_immutable` (pending Neon test branch & production approval) |
 
 ## Authentication and access
 

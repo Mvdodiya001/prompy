@@ -160,8 +160,9 @@ export function PromptDetailView({ detail }: { detail: PromptDetail }) {
           )}
           {detail.viewer.canReport && (
             <ReportListing
-              key={`${detail.id}:${detail.viewer.hasOpenReport}`}
+              key={`${detail.id}:${detail.revisionId}:${detail.viewer.hasOpenReport}`}
               promptId={detail.id}
+              revisionId={detail.revisionId}
               initialReported={detail.viewer.hasOpenReport}
             />
           )}

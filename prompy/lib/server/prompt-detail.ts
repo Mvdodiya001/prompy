@@ -4,6 +4,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { listingSelect, revisionSelect, toPromptDetail } from "@/lib/prompt-detail/serialize";
 import type { PromptDetail } from "@/lib/prompt-detail/types";
+import { isActivelyBanned } from "@/lib/profiles/links";
 import { canReportPrompt } from "@/lib/reports/eligibility";
 import { decidePromptAccess, isUnlocked, readPromptText } from "./prompt-access";
 import { hasOpenReport } from "./reports";
@@ -36,7 +37,8 @@ export const getPromptDetail = cache(async function getPromptDetail(
   });
   if (!revision) return null;
 
-  const canReport = canReportPrompt(access);
+  const ownerBanned = listing.owner !== null && isActivelyBanned(listing.owner);
+  const canReport = canReportPrompt({ ...access, ownerBanned });
   const [starred, reported] = await Promise.all([
     access.listed ? hasStarred(viewerId, listing.id) : Promise.resolve(false),
     canReport ? hasOpenReport(viewerId, listing.id) : Promise.resolve(false),

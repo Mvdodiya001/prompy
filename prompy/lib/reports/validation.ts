@@ -53,6 +53,8 @@ export const REPORT_MESSAGES = {
   invalidPayload: "Send a valid report request.",
   unknownField: "Unexpected field in report request.",
   invalidPrompt: "That listing cannot be reported.",
+  invalidRevision: "Reload the page and try reporting this listing again.",
+  staleRevision: "This listing was updated while you were viewing it. Reload the page and submit your report again.",
   invalidReason: "Choose a valid reason for this report.",
   detailsRequired: `Describe the issue in at least ${REPORT_DETAILS_MIN} characters.`,
   detailsTooLong: `Details must be ${REPORT_DETAILS_MAX.toLocaleString("en-US")} characters or fewer.`,
@@ -67,11 +69,17 @@ export const REPORT_MESSAGES = {
   alreadyReportedNote: "You have an open report on this listing. Moderators will review it.",
 } as const;
 
-const ALLOWED_KEYS = new Set(["promptId", "reason", "details"]);
+const ALLOWED_KEYS = new Set(["promptId", "revisionId", "reason", "details"]);
 const REASON_SET = new Set<string>(REPORT_REASONS);
+
+/** Counts Unicode code points to match Postgres `char_length()`. */
+export function unicodeLength(value: string): number {
+  return Array.from(value).length;
+}
 
 export type ValidReportInput = {
   promptId: string;
+  revisionId: string;
   reason: ReportReason;
   details: string;
 };
@@ -97,6 +105,10 @@ export function validateReportInput(raw: unknown): ReportValidationResult {
     return { ok: false, error: REPORT_MESSAGES.invalidPrompt };
   }
 
+  if (!isPromptId(record.revisionId)) {
+    return { ok: false, error: REPORT_MESSAGES.invalidRevision };
+  }
+
   if (typeof record.reason !== "string" || !REASON_SET.has(record.reason)) {
     return { ok: false, error: REPORT_MESSAGES.invalidReason };
   }
@@ -106,17 +118,19 @@ export function validateReportInput(raw: unknown): ReportValidationResult {
   }
 
   const details = record.details.trim();
-  if (details.length < REPORT_DETAILS_MIN) {
+  const length = unicodeLength(details);
+  if (length < REPORT_DETAILS_MIN) {
     return { ok: false, error: REPORT_MESSAGES.detailsRequired };
   }
-  if (details.length > REPORT_DETAILS_MAX) {
+  if (length > REPORT_DETAILS_MAX) {
     return { ok: false, error: REPORT_MESSAGES.detailsTooLong };
   }
 
   return {
     ok: true,
     data: {
-      promptId: record.promptId,
+      promptId: record.promptId.toLowerCase(),
+      revisionId: record.revisionId.toLowerCase(),
       reason: record.reason as ReportReason,
       details,
     },

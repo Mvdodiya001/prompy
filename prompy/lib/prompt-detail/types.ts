@@ -78,6 +78,8 @@ export type PromptDetail = {
   currency: string | null;
   starCount: number;
   revision: number;
+  /** UUID of the revision currently shown to the viewer. */
+  revisionId: string;
   visibility: Visibility;
   status: PublicationStatus;
   isSample: boolean;

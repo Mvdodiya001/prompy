@@ -4,21 +4,22 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Flag } from "lucide-react";
 import {
   REPORT_DETAILS_MAX,
-  REPORT_DETAILS_MIN,
   REPORT_MESSAGES,
   REPORT_REASON_META,
   REPORT_REASONS,
+  unicodeLength,
   validateReportInput,
   type ReportReason,
 } from "@/lib/reports/validation";
 
 type ReportListingProps = {
   promptId: string;
+  revisionId: string;
   initialReported: boolean;
 };
 
 /** Report link and form backed by POST /api/me/reports. */
-export function ReportListing({ promptId, initialReported }: ReportListingProps) {
+export function ReportListing({ promptId, revisionId, initialReported }: ReportListingProps) {
   const [open, setOpen] = useState(false);
   const [reported, setReported] = useState(initialReported);
   const [justSubmitted, setJustSubmitted] = useState(false);
@@ -45,13 +46,13 @@ export function ReportListing({ promptId, initialReported }: ReportListingProps)
     setReported(initialReported);
   }, [initialReported]);
 
-  const trimmedLength = details.trim().length;
+  const trimmedLength = unicodeLength(details.trim());
 
   const send = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting || reported) return;
 
-    const checked = validateReportInput({ promptId, reason, details });
+    const checked = validateReportInput({ promptId, revisionId, reason, details });
     if (!checked.ok) {
       setError(checked.error);
       return;
@@ -156,8 +157,6 @@ export function ReportListing({ promptId, initialReported }: ReportListingProps)
               value={details}
               disabled={submitting}
               required
-              minLength={REPORT_DETAILS_MIN}
-              maxLength={REPORT_DETAILS_MAX}
               aria-invalid={error !== null}
               aria-describedby={error ? `${counterId} ${errorId}` : counterId}
               placeholder="Explain what moderators should check (at least 10 characters)..."

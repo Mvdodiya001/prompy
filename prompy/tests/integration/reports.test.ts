@@ -141,11 +141,13 @@ before(async () => {
   prompts.private = await makePrompt({ owner, state: "private" });
   prompts.archivedFree = await makePrompt({ owner, state: "archived" });
   prompts.archivedPaid = await makePrompt({ owner, state: "archived", access: "paid" });
+  prompts.bannedArchivedPaid = await makePrompt({ owner: bannedOwner, state: "archived", access: "paid" });
   prompts.staffArchived = await makePrompt({ owner, state: "staff_archived" });
   prompts.sample = await makePrompt({ owner, seed: true });
   prompts.banned = await makePrompt({ owner: bannedOwner });
 
   await grantEntitlement(buyer, prompts.archivedPaid);
+  await grantEntitlement(buyer, prompts.bannedArchivedPaid);
 
   for (let i = 0; i < REPORTS_PER_DAY + 2; i += 1) {
     bulkPrompts.push(await makePrompt({ owner }));
@@ -171,15 +173,31 @@ after(async () => {
 });
 
 describe("prompt reporting against the database", () => {
-  it("files a report, pins revisionId on the server, and updates detail viewer state", async () => {
+  it("files a report, validates revisionId on the server, and updates detail viewer state", async () => {
     const beforeDetail = await getPromptDetail(prompts.public.slug, reporter);
+    assert.equal(beforeDetail?.revisionId, prompts.public.revisionId);
     assert.equal(beforeDetail?.viewer.canReport, true);
     assert.equal(beforeDetail?.viewer.hasOpenReport, false);
 
+    // Stale/wrong revisionId is refused with 412 so evidence is never attributed to another version.
+    assert.equal(
+      await status(
+        filePromptReport(reporter, {
+          promptId: prompts.public.id,
+          revisionId: randomUUID(),
+          reason: "misleading",
+          details: "Submitted against a revision that is no longer current.",
+        }),
+      ),
+      412,
+    );
+
+    // 10 Unicode code points (9 ASCII + 1 astral emoji) passes both JS validation and SQL char_length.
     const filed = await filePromptReport(reporter, {
       promptId: prompts.public.id,
+      revisionId: prompts.public.revisionId,
       reason: "misleading",
-      details: "The preview promises features not present in the actual prompt.",
+      details: "abcdefghi😀",
     });
     assert.equal(filed.status, "open");
 
@@ -201,31 +219,38 @@ describe("prompt reporting against the database", () => {
     assert.equal(ownerDetail?.viewer.hasOpenReport, false);
   });
 
-  it("refuses a duplicate open report with 409 without burning quota", async () => {
-    await filePromptReport(reporter, {
-      promptId: prompts.public.id,
-      reason: "spam",
-      details: "Repeated promotional copy across listings.",
-    });
+  it("refuses a duplicate open report with 409 without burning quota, even when at daily limit", async () => {
+    for (let i = 0; i < REPORTS_PER_DAY; i += 1) {
+      await filePromptReport(reporter, {
+        promptId: bulkPrompts[i].id,
+        revisionId: bulkPrompts[i].revisionId,
+        reason: "spam",
+        details: `Report number ${i + 1} with enough details for validation.`,
+      });
+    }
+
+    // Re-reporting an already-open prompt still returns 409 (not 429) and keeps count at 10.
     assert.equal(
       await status(
         filePromptReport(reporter, {
-          promptId: prompts.public.id,
+          promptId: bulkPrompts[0].id,
+          revisionId: bulkPrompts[0].revisionId,
           reason: "spam",
-          details: "Trying to submit a second open report.",
+          details: "Trying to submit a duplicate open report while at quota.",
         }),
       ),
       409,
     );
 
     const userCounter = await db.apiRateLimit.findUnique({ where: { key: `reports:user:${reporter}` } });
-    assert.equal(userCounter?.count, 1);
+    assert.equal(userCounter?.count, REPORTS_PER_DAY);
   });
 
-  it("allows at most 2 reports for the same prompt in 24 hours even after resolution", async () => {
+  it("allows at most 2 reports for the same prompt in 24 hours regardless of UUID casing", async () => {
     for (let i = 0; i < REPORTS_PER_PROMPT_PER_DAY; i += 1) {
       const filed = await filePromptReport(reporter, {
         promptId: prompts.public.id,
+        revisionId: prompts.public.revisionId,
         reason: "broken",
         details: `Attempt ${i + 1}: example output fails with current model.`,
       });
@@ -235,12 +260,14 @@ describe("prompt reporting against the database", () => {
       });
     }
 
+    // Uppercase UUID must share the same canonical counter key and still return 429.
     assert.equal(
       await status(
         filePromptReport(reporter, {
-          promptId: prompts.public.id,
+          promptId: prompts.public.id.toUpperCase(),
+          revisionId: prompts.public.revisionId.toUpperCase(),
           reason: "broken",
-          details: "Third report on the same prompt within 24 hours.",
+          details: "Third report on the same prompt with uppercase UUID within 24 hours.",
         }),
       ),
       429,
@@ -251,6 +278,7 @@ describe("prompt reporting against the database", () => {
     for (let i = 0; i < REPORTS_PER_DAY; i += 1) {
       await filePromptReport(reporter, {
         promptId: bulkPrompts[i].id,
+        revisionId: bulkPrompts[i].revisionId,
         reason: "spam",
         details: `Report number ${i + 1} with enough details for validation.`,
       });
@@ -260,6 +288,7 @@ describe("prompt reporting against the database", () => {
       await status(
         filePromptReport(reporter, {
           promptId: bulkPrompts[REPORTS_PER_DAY].id,
+          revisionId: bulkPrompts[REPORTS_PER_DAY].revisionId,
           reason: "spam",
           details: "Eleventh report inside the same 24-hour window.",
         }),
@@ -275,6 +304,7 @@ describe("prompt reporting against the database", () => {
 
     const afterReset = await filePromptReport(reporter, {
       promptId: bulkPrompts[REPORTS_PER_DAY].id,
+      revisionId: bulkPrompts[REPORTS_PER_DAY].revisionId,
       reason: "spam",
       details: "First report after 24 hours have passed since window start.",
     });
@@ -289,6 +319,7 @@ describe("prompt reporting against the database", () => {
       await status(
         filePromptReport(owner, {
           promptId: prompts.public.id,
+          revisionId: prompts.public.revisionId,
           reason: "other",
           details: "Owner trying to report their own prompt.",
         }),
@@ -296,20 +327,21 @@ describe("prompt reporting against the database", () => {
       403,
     );
 
-    for (const id of [
-      randomUUID(),
-      prompts.draft.id,
-      prompts.private.id,
-      prompts.archivedFree.id,
-      prompts.staffArchived.id,
-      prompts.sample.id,
-      prompts.banned.id,
-      prompts.archivedPaid.id, // reporter has no entitlement
+    for (const target of [
+      { id: randomUUID(), revisionId: randomUUID() },
+      prompts.draft,
+      prompts.private,
+      prompts.archivedFree,
+      prompts.staffArchived,
+      prompts.sample,
+      prompts.banned,
+      prompts.archivedPaid, // reporter has no entitlement
     ]) {
       assert.equal(
         await status(
           filePromptReport(reporter, {
-            promptId: id,
+            promptId: target.id,
+            revisionId: target.revisionId,
             reason: "unsafe",
             details: "Attempting to report a non-reportable listing.",
           }),
@@ -319,17 +351,34 @@ describe("prompt reporting against the database", () => {
     }
   });
 
-  it("allows an entitled buyer to report an owner-archived paid prompt", async () => {
+  it("allows an entitled buyer to report an owner-archived paid prompt, unless the creator is banned", async () => {
     const detail = await getPromptDetail(prompts.archivedPaid.slug, buyer);
     assert.equal(detail?.viewer.canReport, true);
     assert.equal(detail?.viewer.hasOpenReport, false);
 
     const filed = await filePromptReport(buyer, {
       promptId: prompts.archivedPaid.id,
+      revisionId: prompts.archivedPaid.revisionId,
       reason: "copied",
       details: "Purchased prompt was copied verbatim from another site.",
     });
     assert.equal(filed.status, "open");
+
+    // Entitled buyer still keeps read access on a banned creator's archived paid prompt, but cannot report it.
+    const bannedDetail = await getPromptDetail(prompts.bannedArchivedPaid.slug, buyer);
+    assert.equal(bannedDetail?.locked, false);
+    assert.equal(bannedDetail?.viewer.canReport, false);
+    assert.equal(
+      await status(
+        filePromptReport(buyer, {
+          promptId: prompts.bannedArchivedPaid.id,
+          revisionId: prompts.bannedArchivedPaid.revisionId,
+          reason: "copied",
+          details: "Attempting to report a banned creator's archived paid prompt.",
+        }),
+      ),
+      404,
+    );
   });
 
   it("enforces report_guard and report_prompt_immutable directly in SQL and preserves ON DELETE SET NULL", async () => {
@@ -361,7 +410,7 @@ describe("prompt reporting against the database", () => {
       /prompy_report_not_allowed/,
     );
 
-    // Short details blocked in SQL
+    // Short details blocked in SQL (including 9 Unicode code points with an astral emoji)
     await assert.rejects(
       db.report.create({
         data: {
@@ -369,7 +418,7 @@ describe("prompt reporting against the database", () => {
           revisionId: prompts.public.revisionId,
           reporterId: reporter,
           reason: "other",
-          details: "short",
+          details: "abcdefgh😀",
         },
       }),
       /prompy_report_details_required/,
@@ -394,6 +443,7 @@ describe("prompt reporting against the database", () => {
     const tempUser = await makeUser("temp-del");
     const filed = await filePromptReport(tempUser, {
       promptId: prompts.public.id,
+      revisionId: prompts.public.revisionId,
       reason: "spam",
       details: "Temporary user filing a valid report before deletion.",
     });

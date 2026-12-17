@@ -56,7 +56,7 @@ Prisma does not read CHECK constraints or triggers, so later diffs leave them al
   `audit_log` and `review_decision` are append-only; `profile.follower_count` and
   `following_count` follow real `follow` rows, a follow can never be edited, and
   nobody can follow themselves.
-- Prompt reporting (issue #17, migration `20261216070000_report_rules`):
+- Prompt reporting (issue #17, migration `20261216080000_report_rules`):
   `report_guard` requires `reporter_id IS NOT NULL`, initial `status = 'open'`
   with null resolution columns, `char_length(btrim(details)) >= 10` (existing
   `report_details_length` caps it at 2,000), a non-owner reporter, and a target

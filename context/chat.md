@@ -542,3 +542,11 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   real `ReportListing` component gated on `detail.viewer.canReport`, and cleanup
   of legacy browser-local demo reports in `DemoProvider` / `demo-storage.ts`.
   Staff moderation queue and resolution remain in #53.
+- Addressed all six CodeRabbit findings on PR #77 and merged `origin/main` (#51):
+  renamed migration to `20261216080000_report_rules` (past #51's `20261216070000`),
+  excluded banned creators from `canReportPrompt` (preserving buyer read access),
+  aligned JS validation and form counter to Unicode code points (`char_length`),
+  checked for an open report before quota rejections (409 without burning quota),
+  used canonical `listing.id` in the per-prompt counter key, validated `revisionId`
+  against the currently displayed revision (412 on stale), and hid reports in
+  `prompy_admin` when a staff member views their own prompt.
