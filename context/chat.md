@@ -502,6 +502,30 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   `reindexed` notice; and the log search matched the address only although it says
   title or address. Fixed without a migration (the title match reads the existing
   status view), with tests that build each form's fields the way the page does.
+## 2026-12-16 (issue #51, cron and job run logs)
+
+- Planned #51 with the owner and got approval with the recommended answers: the
+  missed-run badge counts only scheduled runs and is neutral until the first one is
+  recorded; the page is admin-only and read-only with a new `jobs.view` permission;
+  apply the migration to production before merging (this one also changes the main
+  app's route; if the code merged first, logging would fail quietly and the cron would
+  still run); only the red badge for now, no alert emails.
+- Built the `cron_run` table and functions, the route and script instrumentation, the
+  views and the Cron and jobs page (migration `20261216070000_cron_run_log`). Tested on
+  the Neon test branch; not applied to production yet. This will also show whether
+  Vercel's daily cron actually fires.
+- With the owner's approval the #51 migration `20261216070000_cron_run_log` was
+  applied to production on 2026-12-16 after the backup branch
+  `backup-before-cron-run-log-2026-12-16` (the owner chose to delete the older
+  `backup-before-admin-user-actions-2026-12-16` branch to stay under Neon's 10-branch
+  limit). Checked: the three cron functions are SECURITY DEFINER with a pinned search
+  path and are runnable by nobody but the owner (not the admin role, not PUBLIC); the
+  admin role has no direct access to `cron_run` or `job_outbox`; the two views are
+  readable and not writable (the queue view shows kind, state, counts and times only);
+  all seven CHECKs exist; the role still writes only `admin_*` and reads no secret
+  table. The first drift check hit a transient connection error and was rerun: the only
+  difference is the payment gateway migration's `purchase_order` index, which is on
+  production but not in this branch's folder.
 
 ## 2026-12-16 (issue #17, prompt reporting system)
 
@@ -511,7 +535,7 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   per rolling 24-hour window anchored to the user's first report (no timezone
   dependency) and 2 reports for the same prompt in 24 hours; users do not see
   report details or history, only an open-report status on the prompt page.
-- Built on branch `prompt-reporting`: migration `20261216070000_report_rules`
+- Built on branch `prompt-reporting`: migration `20261216080000_report_rules`
   (`report_guard` and `report_prompt_immutable`), `addToAnchoredWindow` in
   `lib/server/rate-limit.ts`, `lib/reports/validation.ts`,
   `lib/reports/eligibility.ts`, `lib/server/reports.ts`, `POST /api/me/reports`,
