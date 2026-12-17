@@ -26,6 +26,7 @@ export const PERMISSIONS = {
   "audit.own": rule("reviewer", false, "See their own audit entries"),
   // Admin and above
   "prompt.restore": rule("admin", true, "Restore a staff takedown"),
+  "report.bulk_dismiss": rule("admin", true, "Bulk-dismiss open spam reports from one reporter"),
   "user.view": rule("admin", false, "User directory and user details"),
   "user.view_network": rule("admin", false, "See IP addresses and user agents"),
   "user.ban": rule("admin", true, "Ban or unban a member"),

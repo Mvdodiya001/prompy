@@ -550,3 +550,21 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   used canonical `listing.id` in the per-prompt counter key, validated `revisionId`
   against the currently displayed revision (412 on stale), and hid reports in
   `prompy_admin` when a staff member views their own prompt.
+
+## 2026-12-17 (issues #17 / #53, staff reports moderation queue)
+
+- To satisfy CodeRabbit's Linked Issues check on PR #77 (Resolution a), planned
+  and implemented the full staff reports moderation workflow in `prompy_admin/`
+  with owner approval on all recommended answers:
+  - Migration `20261217010000_admin_reports`: `admin_report_queue` read-only view
+    (`security_barrier = true`), `prompy_admin_resolve_report` (`reviewer+`,
+    refuses stale / own-prompt / invalid note, writes `report.resolve`), and
+    `prompy_admin_bulk_dismiss_reports` (`admin+`, skips own prompts, locks in
+    `id` order, writes `report.bulk_dismiss`).
+  - `prompy_admin/`: added `report.bulk_dismiss` (`admin+`, step-up), `/reports`
+    sidebar entry, prompt-grouped `/reports` queue (status and reason filters,
+    oldest first, own prompts excluded), `/reports/[reportId]` detail page
+    (reporter details, audited body read via `prompy_admin_read_revision_body`,
+    creator history, `content_hash` duplicates, sibling reports, takedown/ban
+    links, resolve form), and `/reports/[reportId]/bulk-dismiss` confirm page.
+  - Added unit and DB integration tests across both `prompy/` and `prompy_admin/`.

@@ -159,6 +159,10 @@ reporter's handle; free text cut at 1,000 characters) join the existing `admin_p
 prompt text or an email. Takedown and restore use the existing `prompy_moderation_archive` and
 `prompy_moderation_restore`.
 
+### Read: the reports moderation queue (issues #17 / #53, migration `20261217010000_admin_reports`)
+
+`admin_report_queue` joins each report with its prompt metadata, reporter handle, handler handle, and per-prompt report counts (`security_barrier = true`, no emails or prompt body text). Prompt text on report pages still comes only from `prompy_admin_read_revision_body`.
+
 ### Run: audited functions (all `SECURITY DEFINER`, `search_path = public, pg_temp`, EXECUTE revoked from PUBLIC)
 
 | Function | Does |
@@ -172,6 +176,8 @@ prompt text or an email. Takedown and restore use the existing `prompy_moderatio
 | `prompy_moderation_archive(uuid, text, text)` | staff takedown; only a published prompt (stale otherwise) |
 | `prompy_admin_takedown_version(actor, uuid)`, `prompy_admin_restore_bound(actor, uuid, expected)` | the restore the role runs: bound to the takedown the confirm page showed (stale otherwise); it calls `prompy_moderation_restore`, which the role cannot run directly |
 | `prompy_admin_search_reindex(actor, uuid[], boolean)`, `prompy_admin_search_retry_failed(actor)` | queue embeddings. Wrappers that check the actor is an unbanned `admin` (reviewers are refused), call the search functions and write the `audit_log` row (`search.reindex`, `search.retry_failed`) in the same transaction. The role cannot run the underlying `prompy_search_admin_*` functions directly |
+| `prompy_admin_resolve_report(uuid, text, report_status, text)` | resolves one open report to `actioned` or `dismissed` (`reviewer+`); refuses own-prompt reports, stale resolutions, and blank or over-2,000-char notes; writes `report.resolve` (#17 / #53) |
+| `prompy_admin_bulk_dismiss_reports(text, text, text)` | bulk-dismisses all open reports from one reporter (`admin+`), skipping any prompt owned by the actor; locks rows in `id` order and writes `report.bulk_dismiss` (#17 / #53) |
 | `prompy_admin_read_revision_body(uuid, text)` | the only way to read prompt text: checks the actor is an unbanned `admin` or `reviewer`, returns the main text and each variant's text, and writes an `audit_log` row (`revision.body_view`) in the same transaction |
 
 **Limit of the read audit.** The audit row is written inside the caller's own
