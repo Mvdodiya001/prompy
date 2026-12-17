@@ -535,7 +535,7 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   per rolling 24-hour window anchored to the user's first report (no timezone
   dependency) and 2 reports for the same prompt in 24 hours; users do not see
   report details or history, only an open-report status on the prompt page.
-- Built on branch `prompt-reporting`: migration `20261216080000_report_rules`
+- Built on branch `prompt-reporting`: migration `20261217030000_report_rules`
   (`report_guard` and `report_prompt_immutable`), `addToAnchoredWindow` in
   `lib/server/rate-limit.ts`, `lib/reports/validation.ts`,
   `lib/reports/eligibility.ts`, `lib/server/reports.ts`, `POST /api/me/reports`,
@@ -543,7 +543,7 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   of legacy browser-local demo reports in `DemoProvider` / `demo-storage.ts`.
   Staff moderation queue and resolution remain in #53.
 - Addressed all six CodeRabbit findings on PR #77 and merged `origin/main` (#51):
-  renamed migration to `20261216080000_report_rules` (past #51's `20261216070000`),
+  renamed migration to `20261217030000_report_rules` (past #51's `20261216070000`),
   excluded banned creators from `canReportPrompt` (preserving buyer read access),
   aligned JS validation and form counter to Unicode code points (`char_length`),
   checked for an open report before quota rejections (409 without burning quota),

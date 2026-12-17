@@ -56,7 +56,7 @@ Prisma does not read CHECK constraints or triggers, so later diffs leave them al
   `audit_log` and `review_decision` are append-only; `profile.follower_count` and
   `following_count` follow real `follow` rows, a follow can never be edited, and
   nobody can follow themselves.
-- Prompt reporting (issue #17, migration `20261216080000_report_rules`):
+- Prompt reporting (issue #17, migration `20261217030000_report_rules`):
   `report_guard` requires `reporter_id IS NOT NULL`, initial `status = 'open'`
   with null resolution columns, `char_length(btrim(details)) >= 10` (existing
   `report_details_length` caps it at 2,000), a non-owner reporter, and a target
@@ -64,10 +64,6 @@ Prisma does not read CHECK constraints or triggers, so later diffs leave them al
   which the reporter holds an active entitlement (locking `prompt FOR SHARE`).
   `report_prompt_immutable` forbids moving a report to another prompt while
   keeping `reporter_id` and `revision_id` free for `ON DELETE SET NULL`.
-  Migration `20261217010000_admin_reports` (#17 / #53) adds the read-only
-  `admin_report_queue` view and audited `SECURITY DEFINER` functions
-  `prompy_admin_resolve_report` (`reviewer+`) and
-  `prompy_admin_bulk_dismiss_reports` (`admin+`) granted to `prompy_admin_site`.
 - Paid access (issue #14, migration `20261216000000_entitlement_rules`):
   `purchase_order_moves` starts every order as `created`, allows only payment
   lifecycle moves (created to attempted, paid, failed, cancelled or expired; attempted

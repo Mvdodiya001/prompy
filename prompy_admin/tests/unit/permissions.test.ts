@@ -15,7 +15,6 @@ const EXPECTED: Record<Permission, StaffRole[]> = {
   "test.record": ["reviewer", "admin", "superadmin"],
   "audit.own": ["reviewer", "admin", "superadmin"],
   "prompt.restore": ["admin", "superadmin"],
-  "report.bulk_dismiss": ["admin", "superadmin"],
   "search.force": ["admin", "superadmin"],
   "jobs.view": ["admin", "superadmin"],
   "taxonomy.delete": ["admin", "superadmin"],
@@ -77,7 +76,7 @@ describe("permission matrix", () => {
   });
 
   it("makes every action that changes people, money or the live site need a fresh code", () => {
-    for (const permission of ["prompt.takedown", "prompt.restore", "report.bulk_dismiss", "user.ban", "user.sign_out", "commerce.revoke", "audit.export", "staff.invite", "staff.set_role", "staff.remove", "staff.disable", "staff.revoke_sessions", "staff.reissue_invite"] as Permission[]) {
+    for (const permission of ["prompt.takedown", "prompt.restore", "user.ban", "user.sign_out", "commerce.revoke", "audit.export", "staff.invite", "staff.set_role", "staff.remove", "staff.disable", "staff.revoke_sessions", "staff.reissue_invite"] as Permission[]) {
       assert.equal(needsStepUp(permission), true, permission);
     }
     for (const permission of ["overview.view", "review.decide", "staff.view", "audit.view_all"] as Permission[]) {
