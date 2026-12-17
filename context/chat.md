@@ -527,6 +527,17 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   difference is the payment gateway migration's `purchase_order` index, which is on
   production but not in this branch's folder.
 
+## 2026-12-17 (issue #52, overview dashboard)
+
+- PR 76 (#51) had a merge conflict with `main` after #50 merged; resolved by keeping both
+  sides (sidebar, permissions, docs), checked on the test branch, and answered four
+  CodeRabbit comments (badge rule wording, strict run id, 5-second limit on the start
+  write, failure scope in the script). Owner then merged PR 76.
+- Planned #52 and got approval with the recommended answers: samples left out with a
+  switch, reviewers see content and reports, UTC day windows, commerce as "not
+  connected yet", no caching. Built it with no migration; tiles link to the lists behind
+  them; every number is tested against a direct SQL count on the Neon test branch.
+
 ## 2026-12-16 (issue #17, prompt reporting system)
 
 - Planned #17 with the owner and got approval with these rules: buyers with an
@@ -551,20 +562,14 @@ decided. Times are UTC. Decisions are also in `decisions.md`.
   against the currently displayed revision (412 on stale), and hid reports in
   `prompy_admin` when a staff member views their own prompt.
 
-## 2026-12-17 (issues #17 / #53, staff reports moderation queue)
+## 2026-12-17 (PR 77 reconciled with the admin reports queue)
 
-- To satisfy CodeRabbit's Linked Issues check on PR #77 (Resolution a), planned
-  and implemented the full staff reports moderation workflow in `prompy_admin/`
-  with owner approval on all recommended answers:
-  - Migration `20261217010000_admin_reports`: `admin_report_queue` read-only view
-    (`security_barrier = true`), `prompy_admin_resolve_report` (`reviewer+`,
-    refuses stale / own-prompt / invalid note, writes `report.resolve`), and
-    `prompy_admin_bulk_dismiss_reports` (`admin+`, skips own prompts, locks in
-    `id` order, writes `report.bulk_dismiss`).
-  - `prompy_admin/`: added `report.bulk_dismiss` (`admin+`, step-up), `/reports`
-    sidebar entry, prompt-grouped `/reports` queue (status and reason filters,
-    oldest first, own prompts excluded), `/reports/[reportId]` detail page
-    (reporter details, audited body read via `prompy_admin_read_revision_body`,
-    creator history, `content_hash` duplicates, sibling reports, takedown/ban
-    links, resolve form), and `/reports/[reportId]/bulk-dismiss` confirm page.
-  - Added unit and DB integration tests across both `prompy/` and `prompy_admin/`.
+- PR 77 (issue #17, from a contributor) also carried its own staff reports queue and
+  migration `20261217010000_admin_reports`, which duplicates the queue built for #53
+  (PR 79, migration `20261217010000_admin_reports_queue`, already applied to production).
+  With the owner's decision that the owner's PRs take priority, PR 77 was trimmed to the
+  member-facing reporting: the duplicate admin pages, permission, nav entry, migration and
+  tests were removed, the report rules migration was renamed `20261217030000_report_rules`
+  so it sorts after the migrations already on production, and the small privacy fix that
+  hides reports from staff viewing their own prompt was kept. #17's moderation queue and
+  resolution workflow are provided by PR 79 (#53).
